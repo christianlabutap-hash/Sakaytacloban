@@ -1,0 +1,953 @@
+/*
+ * Shared foundation loaded on every page.
+ *
+ * Defines the type/colour/radius/elevation tokens used by every stylesheet,
+ * then base elements, the .container width, buttons, forms, notices, tables
+ * and a touch-device tweak. Page stylesheets (landing, planner, routes, admin)
+ * build on these variables and classes.
+ *
+ * Type: Plus Jakarta Sans for display, route codes and fares, Manrope for
+ * body/UI. Numeric accents use tabular figures so prices and codes align.
+ * The variable WOFF2 files are self-hosted in public/fonts so the design
+ * renders offline; all fall back to the system sans stack.
+ */
+
+/* Plus Jakarta Sans (display) — variable 200-800, latin + latin-ext. */
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("../fonts/plus-jakarta-sans-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("../fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Manrope (body/UI) — variable 400-800, latin + latin-ext. */
+@font-face {
+    font-family: "Manrope";
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url("../fonts/manrope-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Manrope";
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url("../fonts/manrope-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+    /*
+     * SakayTacloban palette — transit blue on a pale sky.
+     * #269DD6 marks primary actions and the route line, #243B8B carries the
+     * navbar, headings and primary text, and #E5F6FF keeps pages readable.
+     */
+    --brand-blue: #269DD6;
+    --brand-blue-strong: #168CCB;
+    --brand-navy: #243B8B;
+    --page-sky: #E5F6FF;
+    --route-green: #65AE50;
+
+    --harbor-950: #1B2C6E;
+    --harbor-900: #243B8B;
+    --harbor-800: #1E3378;
+    --deep-harbor: #243B8B;
+    --electric-teal: #168CCB;
+    --dark-teal: #168CCB;
+    --sunset-amber: #E3A64E;
+    --warm-sand: #E5F6FF;
+    --sea-mist: #EFF9FF;
+    --clean-white: #FFFFFF;
+    --slate: #64748B;
+    --coral: #269DD6;
+    --coral-strong: #168CCB;
+    --coral-soft: #E5F6FF;
+
+    /* Legacy names remapped so every existing rule inherits the new palette. */
+    --green-900: #243B8B;
+    --green-800: #1B6FA8;
+    --green-700: #243B8B;
+    --green-500: #65AE50;
+    --green-100: #E5F6FF;
+    --accent: #269DD6;
+    --accent-dark: #168CCB;
+    /* Blue palette. */
+    --midnight: #243B8B;
+    --electric: #269DD6;
+    --teal-dark: #168CCB;
+    --amber: #E3A64E;
+    --cloud: #E5F6FF;
+    --slate-900: #243B8B;
+    --teal-600: #269DD6;
+    --teal-700: #168CCB;
+    --cyan-400: #269DD6;
+    --navy-rgb: 36, 59, 139;
+    --navy-950: #1B2C6E;
+    --navy-900: #243B8B;
+    --ink: #243B8B;
+    --muted: #64748B;
+    --paper: #E5F6FF;
+    --white: #FFFFFF;
+    --line: #D6E9F7;
+    /*
+     * Semantic surface and accent tokens.
+     *
+     * The light values match the sand palette above; the dark theme (at the
+     * end of this file) only remaps these, so components never hard-code a
+     * light background or a dark heading colour.
+     */
+    --surface: #FFFFFF;
+    --surface-soft: #FBFEFF;
+    --surface-sunken: #EEF8FF;
+    --surface-glass: rgba(255, 255, 255, 0.94);
+    --heading: #243B8B;
+    --teal-deep: #168CCB;
+    --teal-text: #243B8B;
+    --notice-bg: #FCF2DF;
+    --notice-border: #EBD3A0;
+    --notice-ink: #6B4E10;
+    --notice-ink-strong: #4F3A08;
+    --notice-accent: #D99A16;
+    --road-bg: #FFF3EC;
+    --road-border: #ECCAB5;
+    --road-accent: #B54A1E;
+    --road-ink: #7A3D0C;
+    --info-bg: #E5F6FF;
+    --info-text: #243B8B;
+    --line-strong: #A9D3EE;
+    --vehicle-jeepney-bg: #FBEECB;
+    --vehicle-jeepney-ink: #7A5303;
+    --vehicle-multicab-bg: #DCEEFA;
+    --vehicle-multicab-ink: #185A8C;
+    --live-bg: #E9F4E4;
+    --live-ink: #3E7A2C;
+    --selected-bg: #E5F6FF;
+    --text-shadow-soft: rgba(255, 255, 255, 0.6);
+    --map-canvas: #DCEEF9;
+    --danger: #B23B27;
+    --danger-text: #B23B27;
+    --danger-bg: #FBEDE8;
+    --success: #477F33;
+    --success-bg: #EBF5E6;
+    --warning: #96590A;
+    --warning-bg: #FCF2DF;
+    --radius: 18px;
+    --radius-sm: 12px;
+    --shadow-sm: 0 1px 2px rgba(36, 59, 139, 0.05), 0 6px 18px -12px rgba(36, 59, 139, 0.22);
+    --shadow: 0 2px 4px rgba(36, 59, 139, 0.04), 0 20px 44px -24px rgba(36, 59, 139, 0.3);
+    --shadow-lg: 0 32px 64px -32px rgba(36, 59, 139, 0.4);
+    --ring: 0 0 0 4px rgba(38, 157, 214, 0.35);
+    --max-width: 1200px;
+    --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-body: "Manrope", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --font-numeric: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--ink);
+    background: var(--paper);
+    font-size: 1rem;
+    line-height: 1.68;
+    letter-spacing: 0.002em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+    font-synthesis: none;
+}
+
+p {
+    text-wrap: pretty;
+}
+
+h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.12;
+    margin: 0 0 0.5em;
+    letter-spacing: -0.028em;
+    text-wrap: balance;
+    color: var(--heading);
+}
+
+h1 { font-size: clamp(2.2rem, 4.6vw, 3.55rem); font-weight: 800; }
+h2 { font-size: clamp(1.55rem, 2.7vw, 2.2rem); }
+h3 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.02em; }
+
+p { margin: 0 0 1rem; }
+
+a {
+    color: var(--green-700);
+    transition: color 0.15s ease;
+}
+
+a:hover { color: var(--teal-600); }
+
+::selection {
+    background: rgba(38, 157, 214, 0.22);
+    color: var(--heading);
+}
+
+:focus-visible {
+    outline: 3px solid rgba(38, 157, 214, 0.55);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+img, svg {
+    max-width: 100%;
+}
+
+.container {
+    width: min(100% - 2.5rem, var(--max-width));
+    margin-inline: auto;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+.eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--green-500);
+    margin-bottom: 0.7rem;
+}
+
+.eyebrow::before {
+    content: "";
+    width: 1.5rem;
+    height: 2px;
+    border-radius: 999px;
+    background: currentColor;
+}
+
+/* Buttons ----------------------------------------------------------------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.78rem 1.35rem;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 0.94rem;
+    letter-spacing: 0.005em;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+        transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1),
+        background 0.18s ease,
+        color 0.18s ease,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease,
+        opacity 0.18s ease;
+    will-change: transform;
+}
+
+.btn svg,
+.btn img {
+    flex: none;
+    width: 1em;
+    height: 1em;
+}
+
+.btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+}
+
+.btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+}
+
+.btn-primary,
+.btn-accent {
+    background: var(--brand-blue);
+    color: var(--white);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 10px 22px -14px rgba(22, 140, 203, 0.9);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-accent:hover:not(:disabled) {
+    background: var(--brand-blue-strong);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 14px 26px -14px rgba(22, 140, 203, 0.95);
+}
+
+.btn-outline {
+    border-color: rgba(255, 255, 255, 0.55);
+    color: inherit;
+    background: transparent;
+}
+
+.btn-outline:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.landing .btn-outline,
+.planner-panel .btn-outline {
+    border-color: rgba(22, 140, 203, 0.35);
+    color: var(--teal-text);
+    background: var(--surface);
+    box-shadow: 0 6px 16px -14px rgba(36, 59, 139, 0.4);
+}
+
+.landing .btn-outline:hover:not(:disabled),
+.planner-panel .btn-outline:hover:not(:disabled) {
+    background: var(--green-100);
+    border-color: var(--electric);
+    color: var(--teal-text);
+}
+
+.btn-ghost {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--heading);
+}
+
+.btn-ghost:hover:not(:disabled) {
+    background: var(--cloud);
+    border-color: rgba(22, 140, 203, 0.35);
+    color: var(--teal-text);
+}
+
+.btn-small {
+    padding: 0.48rem 0.9rem;
+    font-size: 0.82rem;
+    border-radius: 10px;
+}
+
+.btn-large {
+    padding: 0.95rem 1.6rem;
+    font-size: 1.02rem;
+    border-radius: 14px;
+}
+
+.btn-block {
+    width: 100%;
+}
+
+.btn-danger {
+    background: var(--danger);
+    color: var(--white);
+    box-shadow: 0 10px 22px -14px rgba(192, 57, 43, 0.7);
+}
+
+.btn-danger:hover:not(:disabled) {
+    background: #97331F;
+    box-shadow: 0 14px 26px -14px rgba(192, 57, 43, 0.8);
+}
+
+.btn:disabled,
+button[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+/* Loading state for buttons */
+.btn.is-loading {
+    pointer-events: none;
+    color: transparent;
+    position: relative;
+}
+
+.btn.is-loading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 1.05rem;
+    height: 1.05rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: btn-spin 0.7s linear infinite;
+    color: var(--white);
+}
+
+.btn-ghost.is-loading::after,
+.btn-outline.is-loading::after {
+    color: var(--teal-text);
+}
+
+@keyframes btn-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Brand ------------------------------------------------------------------- */
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    color: inherit;
+}
+
+.brand-mark {
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 12px;
+    background: var(--white) url('../images/brand-mark.svg') center / 76% auto no-repeat;
+    color: transparent;
+    border: 1px solid var(--line);
+    font-size: 0;
+    box-shadow: 0 6px 14px -8px rgba(22, 140, 203, 0.65);
+    flex: none;
+    overflow: hidden;
+}
+
+.brand-text strong {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.04rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--heading);
+}
+
+.brand-text small {
+    display: block;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.72;
+}
+
+/* Forms ------------------------------------------------------------------- */
+.field {
+    margin-bottom: 1rem;
+}
+
+.field label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.88rem;
+    margin-bottom: 0.35rem;
+}
+
+.field input,
+.field select,
+.field textarea {
+    width: 100%;
+    padding: 0.72rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 0.95rem;
+    background: var(--surface);
+    color: var(--ink);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+/* Checkboxes and radios sit inside labels; the text-field sizing above must
+   not stretch them into full-width blocks. */
+.field input[type="checkbox"],
+.field input[type="radio"] {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    accent-color: var(--electric);
+}
+
+.field input[type="checkbox"]:focus,
+.field input[type="radio"]:focus {
+    box-shadow: none;
+}
+
+.field input:hover,
+.field select:hover,
+.field textarea:hover {
+    border-color: #D9D0C0;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+    outline: none;
+    border-color: var(--electric);
+    background: var(--surface);
+    box-shadow: 0 0 0 4px rgba(38, 157, 214, 0.15);
+}
+
+.field-help {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin: 0.35rem 0 0;
+}
+
+.field-row {
+    display: flex;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+}
+
+.field-row > .field {
+    flex: 1 1 180px;
+}
+
+.input-with-action {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.input-with-action input {
+    flex: 1 1 auto;
+}
+
+.checkbox-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+
+.checkbox-list label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 500;
+    font-size: 0.86rem;
+    margin: 0;
+}
+
+/* Notices ----------------------------------------------------------------- */
+.sample-banner {
+    background: var(--notice-bg);
+    border: 1px solid var(--notice-border);
+    color: var(--notice-ink);
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.85rem;
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.sample-banner strong { color: var(--notice-ink-strong); }
+
+.alert {
+    border-radius: var(--radius-sm);
+    padding: 0.8rem 1rem;
+    font-size: 0.9rem;
+    margin-bottom: 1rem;
+}
+
+.alert ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+}
+
+.alert-success {
+    background: var(--success-bg);
+    border: 1px solid #b7ddc8;
+    color: var(--success);
+}
+
+.alert-error {
+    background: var(--danger-bg);
+    border: 1px solid #f2c3bf;
+    color: var(--danger-text);
+}
+
+/* Tables ------------------------------------------------------------------ */
+.table-wrap {
+    overflow-x: auto;
+}
+
+table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    font-size: 0.88rem;
+}
+
+table.data-table th,
+table.data-table td {
+    text-align: left;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+
+table.data-table th {
+    background: var(--cloud);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--slate);
+}
+
+table.data-table tr:last-child td {
+    border-bottom: none;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: var(--green-100);
+    color: var(--teal-text);
+    text-transform: capitalize;
+}
+
+.badge--draft { background: #EFE9DD; color: #6B6355; }
+.badge--for_review { background: #fff2d6; color: #8a5b00; }
+.badge--verified { background: #dff1ff; color: #0f5a86; }
+.badge--published { background: #def3e6; color: #14683f; }
+.badge--archived { background: #f0e3ef; color: #6a2f63; }
+.badge--sample { background: #FCF2DF; color: #7a5a0c; }
+
+code {
+    background: rgba(38, 157, 214, 0.1);
+    color: var(--teal-text);
+    padding: 0.1rem 0.38rem;
+    border-radius: 6px;
+    font-size: 0.85em;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* Touch devices ----------------------------------------------------------- */
+@media (max-width: 700px) {
+    .field input,
+    .field select,
+    .field textarea {
+        /* 16px avoids the automatic zoom iOS applies to smaller form text. */
+        font-size: 16px;
+    }
+
+    .btn {
+        min-height: 44px;
+    }
+
+    .btn-small {
+        min-height: 42px;
+        padding: 0.55rem 0.85rem;
+        font-size: 0.84rem;
+    }
+
+    .table-wrap {
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+/* Numeric accents --------------------------------------------------------- */
+.route-code,
+.fare-panel__total strong,
+.journey-card__fare,
+.fare-row--total strong,
+.stat-card__value {
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Mobile commuter navigation --------------------------------------------- */
+.mobile-nav {
+    display: none;
+}
+
+@media (max-width: 899px) {
+    body.has-mobile-nav {
+        padding-bottom: calc(70px + env(safe-area-inset-bottom));
+    }
+
+    .mobile-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 900;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.15rem;
+        padding: 0.45rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom));
+        background: var(--brand-navy);
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 -12px 32px -24px rgba(27, 44, 110, 0.65);
+    }
+
+    .mobile-nav__item {
+        display: flex;
+        min-height: 52px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.18rem;
+        padding: 0.3rem 0.2rem;
+        border: 0;
+        border-radius: 11px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.72);
+        font: inherit;
+        font-size: 0.68rem;
+        font-weight: 600;
+        line-height: 1;
+        text-decoration: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mobile-nav__item svg {
+        width: 21px;
+        height: 21px;
+        stroke-width: 1.9;
+    }
+
+    .mobile-nav__item.is-active {
+        color: var(--white);
+        background: rgba(255, 255, 255, 0.16);
+    }
+}
+
+/* Commuter settings dialog ------------------------------------------------ */
+.settings-dialog {
+    width: min(92vw, 420px);
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-lg);
+}
+
+.settings-dialog::backdrop {
+    background: rgba(36, 59, 139, 0.52);
+    backdrop-filter: blur(3px);
+}
+
+.settings-dialog__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.25rem 0.8rem;
+}
+
+.settings-dialog__head h2 {
+    font-size: 1.15rem;
+    margin: 0 0 0.25rem;
+}
+
+.settings-dialog__head p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+
+.settings-dialog__body {
+    display: grid;
+    gap: 1rem;
+    padding: 0.4rem 1.25rem 1.1rem;
+}
+
+.settings-dialog__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.9rem 1.25rem 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.settings-close {
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--heading);
+    cursor: pointer;
+}
+
+.settings-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.settings-toggle input {
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--electric);
+}
+
+/* Respect the user's motion preference and the in-app setting. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Dark theme ---------------------------------------------------------------
+ *
+ * Chosen in Commuter settings (public/js/preferences.js sets
+ * data-theme on <html>). Only the semantic tokens are remapped, so the sand
+ * palette above stays the light theme and components keep their structure.
+ * Page stylesheets add their own dark rules for local hard-coded colours.
+ */
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: #08191D;
+    --cloud: #0C2227;
+    --sea-mist: #102A30;
+    --warm-sand: #0B2025;
+    --surface: #10262C;
+    --surface-soft: #132C33;
+    --surface-sunken: #0E2429;
+    --surface-glass: rgba(10, 25, 29, 0.92);
+    --map-canvas: #17333A;
+    --line: #23424A;
+
+    --ink: #E4EEEF;
+    --muted: #9CB2B7;
+    --heading: #F1F7F7;
+    --slate: #A9BED6;
+    --teal-text: #8FCBEE;
+    --teal-600: #5FC0EC;
+    --green-100: #14304F;
+    --green-500: #8FD46F;
+    --green-700: #8FCBEE;
+    --teal-700: #8FCBEE;
+    --electric-teal: #5FC0EC;
+
+    --notice-bg: #241C0E;
+    --notice-border: #4C3A18;
+    --notice-ink: #F0DFBC;
+    --notice-ink-strong: #FFEBC4;
+    --notice-accent: #D9A63C;
+    --road-bg: #2A1712;
+    --road-border: #55301F;
+    --road-accent: #E07A4B;
+    --road-ink: #FFC2A0;
+    --info-bg: #12263C;
+    --info-text: #A6CBFA;
+    --line-strong: #2E5A50;
+    --vehicle-jeepney-bg: #3A2C10;
+    --vehicle-jeepney-ink: #F5CE8A;
+    --vehicle-multicab-bg: #12293C;
+    --vehicle-multicab-ink: #A3CDF0;
+    --live-bg: #14301F;
+    --live-ink: #8FE0AE;
+    --selected-bg: #143434;
+    --text-shadow-soft: rgba(0, 0, 0, 0.5);
+
+    --danger-bg: #2C1512;
+    --danger-text: #FFA694;
+    --success: #74D6A0;
+    --success-bg: #10291C;
+    --warning: #F0C36B;
+    --warning-bg: #2B2211;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px -12px rgba(0, 0, 0, 0.7);
+    --shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 20px 44px -24px rgba(0, 0, 0, 0.75);
+    --shadow-lg: 0 32px 64px -32px rgba(0, 0, 0, 0.85);
+}
+
+html[data-theme="dark"] .field input:hover,
+html[data-theme="dark"] .field select:hover,
+html[data-theme="dark"] .field textarea:hover {
+    border-color: #315861;
+}
+
+html[data-theme="dark"] .alert-success {
+    border-color: #2A5A3F;
+}
+
+html[data-theme="dark"] .alert-error {
+    border-color: #5C2A22;
+}
+
+/* Status pills keep their hue but drop to translucent tints on dark cards. */
+html[data-theme="dark"] .badge--draft { background: rgba(167, 154, 133, 0.2); color: #D9CDB9; }
+html[data-theme="dark"] .badge--for_review { background: rgba(227, 166, 78, 0.18); color: #F5CE8A; }
+html[data-theme="dark"] .badge--verified { background: rgba(37, 99, 235, 0.22); color: #9CC7F5; }
+html[data-theme="dark"] .badge--published { background: rgba(22, 163, 74, 0.2); color: #8FE0AE; }
+html[data-theme="dark"] .badge--archived { background: rgba(147, 51, 234, 0.2); color: #D4B0F2; }
+html[data-theme="dark"] .badge--sample { background: rgba(227, 166, 78, 0.16); color: #F2C97E; }
+
+/* The brand tile stays light so the harbour logo keeps its contrast. */
+html[data-theme="dark"] .brand-mark {
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme="dark"] ::selection {
+    background: rgba(110, 203, 201, 0.3);
+    color: var(--heading);
+}

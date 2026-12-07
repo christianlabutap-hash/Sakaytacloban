@@ -1,0 +1,54 @@
+{
+  "_schema": {
+    "purpose": "Recorded places where a two-ride journey can transfer, with the routes that serve them.",
+    "collection": "transfer_points",
+    "fields": {
+      "id": "Transfer point id.",
+      "landmark_id": "References landmarks.id where the transfer happens.",
+      "name": "Display name used in journey summaries.",
+      "description": "Optional walking/boarding hint.",
+      "served_by_route_ids": "Array of routes.id; the matcher requires both routes to be listed. An empty array is treated as unrestricted for older records.",
+      "label": "Provenance text."
+    },
+    "notes": "A transfer is offered only at one of these points, never at an arbitrary stop."
+  },
+  "_meta": {
+    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+    "note": "Transfer points are sample locations used to exercise the A-B-C journey logic.",
+    "updated": "2026-12-02"
+  },
+  "transfer_points": [
+    {
+      "id": "tp-justice-romualdez",
+      "landmark_id": "justice-romualdez",
+      "name": "SAMPLE transfer point – Justice Romualdez Street",
+      "description": "Sample transfer area used by sample routes J01 and J02.",
+      "served_by_route_ids": ["route-j01", "route-j02"],
+      "label": "SAMPLE"
+    },
+    {
+      "id": "tp-sagkahan",
+      "landmark_id": "sagkahan",
+      "name": "SAMPLE transfer point – Sagkahan",
+      "description": "Sample transfer area used by sample routes J01, J02, M01 and M02.",
+      "served_by_route_ids": ["route-j01", "route-j02", "route-m01", "route-m02"],
+      "label": "SAMPLE"
+    },
+    {
+      "id": "tp-nula-nula",
+      "landmark_id": "nula-nula",
+      "name": "SAMPLE transfer point – Nula-Nula",
+      "description": "Sample transfer area used by sample routes J01 and M01.",
+      "served_by_route_ids": ["route-j01", "route-m01"],
+      "label": "SAMPLE"
+    },
+    {
+      "id": "tp-robinsons-marasbaras",
+      "landmark_id": "robinsons-marasbaras",
+      "name": "SAMPLE transfer point – Robinsons Marasbaras",
+      "description": "Sample transfer area used by sample routes J01, M01 and M02.",
+      "served_by_route_ids": ["route-j01", "route-m01", "route-m02"],
+      "label": "SAMPLE"
+    }
+  ]
+}

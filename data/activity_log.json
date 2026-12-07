@@ -1,0 +1,187 @@
+{
+    "_meta": {
+        "label": "Administrative change history",
+        "note": "Append-only record of route, schedule, restriction and reroute changes.",
+        "updated": "2026-12-07"
+    },
+    "entries": [
+        {
+            "id": "log-20261207131813-b978cd",
+            "at": "2026-12-07 13:18:13",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261207130251-d94444",
+            "at": "2026-12-07 13:02:51",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261207124711-58359b",
+            "at": "2026-12-07 12:47:11",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261207121303-beb8ff",
+            "at": "2026-12-07 12:13:03",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261207112238-46fbb6",
+            "at": "2026-12-07 11:22:38",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261205165931-966fd6",
+            "at": "2026-12-05 16:59:31",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261205143441-a07a73",
+            "at": "2026-12-05 14:34:41",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261205141617-77dec0",
+            "at": "2026-12-05 14:16:17",
+            "actor": "admin@tomeco.local",
+            "action": "admin.logout",
+            "summary": "System Administrator signed out.",
+            "details": []
+        },
+        {
+            "id": "log-20261205141458-072377",
+            "at": "2026-12-05 14:14:58",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261205135307-236f57",
+            "at": "2026-12-05 13:53:07",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261205132751-9b690d",
+            "at": "2026-12-05 13:27:51",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261204215854-3ac20c",
+            "at": "2026-12-04 21:58:54",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261204181146-38f094",
+            "at": "2026-12-04 18:11:46",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261204171702-01c9a1",
+            "at": "2026-12-04 17:17:02",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261203173546-fd972c",
+            "at": "2026-12-03 17:35:46",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261203163843-ed220d",
+            "at": "2026-12-03 16:38:43",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261203144701-37dd92",
+            "at": "2026-12-03 14:47:01",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
+        {
+            "id": "log-20261203144641-018872",
+            "at": "2026-12-03 14:46:41",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        }
+    ]
+}

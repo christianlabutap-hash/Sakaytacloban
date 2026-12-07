@@ -1,0 +1,1341 @@
+/*
+ * Commuter journey planner (/plan).
+ *
+ * Covers the search card, result list, journey detail panel, rush-hour and
+ * one-way notices, the Leaflet map and its A/B/C markers, touch targets and
+ * the phone/tablet breakpoints. Colour tokens come from app.css.
+ */
+
+.planner-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--cloud);
+}
+
+.planner-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.8rem clamp(1rem, 3vw, 1.8rem);
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    position: relative;
+    z-index: 30;
+    box-shadow: 0 6px 20px -22px rgba(36, 59, 139, 0.4);
+}
+
+.brand--compact .brand-mark {
+    width: 2.1rem;
+    height: 2.1rem;
+}
+
+.planner-header__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.planner-shell {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(340px, 460px) 1fr;
+    gap: 1rem;
+    padding: 1rem;
+    align-items: stretch;
+    min-height: calc(100vh - 64px);
+}
+
+.planner-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    overflow-y: auto;
+    max-height: calc(100vh - 88px);
+    box-shadow: var(--shadow);
+}
+
+.planner-panel .sample-banner { margin-bottom: 1rem; }
+
+.journey-form {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.9rem;
+}
+
+.time-override {
+    margin: 0 0 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 0.75rem;
+    background: var(--surface-sunken);
+}
+
+.time-override summary {
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--green-700);
+}
+
+.time-override .field { margin: 0.7rem 0 0; }
+
+.planner-status {
+    font-size: 0.86rem;
+    color: var(--muted);
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 0.9rem;
+}
+
+.planner-status.is-error {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.planner-status.is-loading {
+    background: var(--info-bg);
+    color: var(--info-text);
+}
+
+/* Mobile sheet + endpoint swap ------------------------------------------- */
+.planner-sheet-handle {
+    display: none;
+}
+
+.swap-endpoints {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-end;
+    gap: 0.35rem;
+    margin: -0.35rem 0 0.7rem;
+    padding: 0.32rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--slate);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.swap-endpoints svg {
+    width: 14px;
+    height: 14px;
+}
+
+.swap-endpoints:hover {
+    color: var(--teal-text);
+    border-color: var(--electric);
+    background: var(--green-100);
+}
+
+/* Results ----------------------------------------------------------------- */
+.journey-results {
+    display: grid;
+    gap: 0.7rem;
+}
+
+.journey-card {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 0.95rem 1rem;
+    background: var(--surface);
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.journey-card:hover {
+    border-color: rgba(38, 157, 214, 0.55);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
+.journey-card.is-selected {
+    border-color: var(--teal-600);
+    background: linear-gradient(180deg, #F1F8F5 0%, #FFFFFF 60%);
+    box-shadow: 0 0 0 3px rgba(38, 157, 214, 0.16), var(--shadow-sm);
+}
+
+.journey-card__top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.7rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+}
+
+.journey-card__type {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+    color: var(--teal-700);
+}
+
+.journey-card__title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.96rem;
+    letter-spacing: -0.01em;
+    margin: 0.2rem 0 0.3rem;
+}
+
+.journey-card__meta {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.journey-card__fare {
+    font-weight: 700;
+    color: var(--teal-text);
+    white-space: nowrap;
+}
+
+.journey-card__route-chips {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    padding: 0.15rem 0.6rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: var(--green-100);
+    color: var(--teal-text);
+}
+
+.chip--multicab { background: var(--info-bg); color: var(--info-text); }
+
+/* Journey detail --------------------------------------------------------- */
+.journey-detail {
+    margin-top: 1.1rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1rem;
+}
+
+.journey-detail h2 {
+    font-size: 1.05rem;
+    margin-bottom: 0.3rem;
+}
+
+.detail-summary {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin-bottom: 0.9rem;
+}
+
+.leg-card {
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--teal-600);
+    border-radius: 14px;
+    padding: 0.85rem 0.95rem;
+    margin-bottom: 0.7rem;
+    background: var(--surface-soft);
+}
+
+.leg-card[data-vehicle="multicab"] { border-left-color: #2f7fbb; }
+
+.leg-card__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.leg-card__route {
+    font-weight: 700;
+    font-size: 0.92rem;
+}
+
+.leg-card__direction {
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+
+.leg-card p {
+    margin: 0.45rem 0 0;
+    font-size: 0.83rem;
+    color: var(--muted);
+}
+
+.leg-card__fare {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--teal-text);
+}
+
+.transfer-strip {
+    background: var(--notice-bg);
+    border: 1px dashed var(--notice-border);
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 0.8rem;
+    font-size: 0.82rem;
+    color: var(--notice-ink);
+    margin-bottom: 0.7rem;
+}
+
+.fare-panel {
+    background:
+        radial-gradient(420px 200px at 95% 0%, rgba(38, 157, 214, 0.35), transparent 65%),
+        linear-gradient(140deg, var(--navy-950) 0%, var(--navy-900) 65%, #16383F 100%);
+    color: rgba(255, 255, 255, 0.9);
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    margin: 0.9rem 0;
+    box-shadow: var(--shadow);
+}
+
+.fare-panel__total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+}
+
+.fare-panel__total strong {
+    font-family: var(--font-display);
+    font-size: 1.45rem;
+    color: var(--amber);
+}
+
+.fare-panel ul {
+    list-style: none;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.fare-panel li::before {
+    content: "•";
+    margin-right: 0.4rem;
+    color: var(--teal-600);
+}
+
+.fare-panel__sample {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    background: rgba(227, 166, 78, 0.18);
+    border: 1px solid rgba(227, 166, 78, 0.4);
+    color: #FFD9A0;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    padding: 0.16rem 0.6rem;
+}
+
+.instructions {
+    list-style: none;
+    margin: 0.8rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.65rem;
+    counter-reset: step;
+}
+
+.instructions li {
+    display: grid;
+    grid-template-columns: 1.7rem 1fr;
+    gap: 0.6rem;
+    align-items: start;
+}
+
+.instructions .step-index {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 9px;
+    background: var(--green-100);
+    color: var(--teal-700);
+    font-weight: 800;
+    font-size: 0.78rem;
+}
+
+.instructions strong {
+    display: block;
+    font-size: 0.86rem;
+}
+
+.instructions p {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+
+/* Rush-hour and one-way road notices ------------------------------------- */
+.planner-notices {
+    display: grid;
+    gap: 0.55rem;
+    margin-bottom: 0.9rem;
+}
+
+.planner-notices:empty { display: none; }
+
+.planner-notice {
+    border: 1px solid var(--notice-border);
+    border-left: 4px solid var(--notice-accent);
+    border-radius: var(--radius-sm);
+    background: var(--notice-bg);
+    padding: 0.6rem 0.75rem;
+}
+
+.planner-notice strong {
+    display: block;
+    font-size: 0.84rem;
+    color: var(--notice-ink-strong);
+}
+
+.planner-notice p {
+    margin: 0.2rem 0 0;
+    font-size: 0.78rem;
+    color: var(--notice-ink);
+}
+
+.planner-notice--road {
+    border-color: var(--road-border);
+    border-left-color: var(--road-accent);
+    background: var(--road-bg);
+}
+
+.planner-notice--road strong { color: var(--road-ink); }
+
+.notice-inline {
+    font-size: 0.78rem;
+    color: var(--notice-ink);
+    background: var(--notice-bg);
+    border-radius: var(--radius-sm);
+    padding: 0.55rem 0.7rem;
+    margin-top: 0.7rem;
+}
+
+/* Map --------------------------------------------------------------------- */
+.planner-map-wrap {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    min-height: 420px;
+    box-shadow: var(--shadow);
+}
+
+.planner-map {
+    position: absolute;
+    inset: 0;
+    background: var(--map-canvas);
+}
+
+.map-overlay {
+    position: absolute;
+    z-index: 500;
+    background: var(--surface-glass);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 30px -14px rgba(36, 59, 139, 0.35);
+}
+
+.map-overlay--controls {
+    top: 0.8rem;
+    right: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.3rem;
+}
+
+.map-button {
+    width: 2.1rem;
+    height: 2.1rem;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    font-size: 1rem;
+    cursor: pointer;
+    color: var(--teal-text);
+}
+
+.map-button:hover { background: var(--green-100); }
+
+.map-overlay--legend {
+    left: 0.8rem;
+    bottom: 0.8rem;
+    max-width: 230px;
+    padding: 0.7rem 0.85rem;
+    font-size: 0.78rem;
+}
+
+.map-overlay--legend summary {
+    cursor: pointer;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+}
+
+.map-overlay--legend[open] summary {
+    margin-bottom: 0.45rem;
+}
+
+.map-overlay--legend:not([open]) {
+    padding: 0.55rem 0.85rem;
+}
+
+.map-overlay--legend ul {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+}
+
+.map-overlay--legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.swatch {
+    width: 1.1rem;
+    height: 0.32rem;
+    border-radius: 3px;
+    flex: none;
+    background: var(--green-500);
+}
+
+.swatch--route { background: var(--brand-blue); }
+.swatch--walk { background: var(--muted); height: 0.2rem; }
+.swatch--transfer {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 3px;
+    background: var(--sunset-amber);
+}
+
+.swatch--loading {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 3px;
+    background: var(--amber);
+    border: 2px dashed var(--accent-dark);
+}
+
+.swatch--marker {
+    display: grid;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--deep-harbor);
+    color: #fff;
+    font-size: 0.6rem;
+    font-weight: 800;
+}
+
+.swatch--marker--dest {
+    background: var(--coral-strong);
+}
+
+.legend-toggles {
+    border: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.2rem;
+}
+
+.legend-toggles legend {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    padding: 0;
+    margin-bottom: 0.2rem;
+}
+
+.legend-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* Touch targets ------------------------------------------------------------ */
+/* Phone taps need at least ~40 px of height; the map legend sits over the map
+   and is easy to miss when its rows are only 18 px tall. */
+.legend-toggles label {
+    min-height: 40px;
+    padding: 0.15rem 0;
+    cursor: pointer;
+}
+
+.legend-toggles input[type="checkbox"] {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: none;
+}
+
+.map-overlay--legend summary,
+.time-override summary {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+}
+
+.leaflet-touch .leaflet-bar a,
+.leaflet-touch .leaflet-bar a:hover {
+    width: 40px;
+    height: 40px;
+    line-height: 40px;
+    font-size: 1.25rem;
+}
+
+/* Leaflet marker styling -------------------------------------------------- */
+.map-marker {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    background: var(--green-800);
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.82rem;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.map-marker--transfer {
+    background: var(--sunset-amber);
+    color: var(--deep-harbor);
+    border-radius: 8px;
+}
+
+.map-marker--origin { background: var(--deep-harbor); }
+.map-marker--destination { background: var(--coral-strong); }
+.map-marker--current { background: #4A90D9; }
+
+.stop-marker {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--green-700);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Responsive -------------------------------------------------------------- */
+@media (max-width: 960px) and (min-width: 900px) {
+    .planner-shell {
+        grid-template-columns: 1fr;
+        min-height: 0;
+    }
+
+    .planner-panel {
+        max-height: none;
+        overflow: visible;
+    }
+
+    .planner-map-wrap {
+        min-height: 52vh;
+        order: -1;
+    }
+}
+
+/* Phones and small tablets: map-first planner with a bottom sheet. */
+@media (max-width: 899px) {
+    body.planner-page {
+        height: 100dvh;
+        min-height: 100dvh;
+        padding-bottom: 0;
+        overflow: hidden;
+    }
+
+    .planner-header {
+        flex: 0 0 auto;
+        padding: 0.55rem 0.85rem;
+        padding-top: max(0.55rem, env(safe-area-inset-top));
+        gap: 0.5rem;
+    }
+
+    .planner-header__meta {
+        gap: 0.5rem;
+        font-size: 0.72rem;
+    }
+
+    .planner-header__meta .btn {
+        display: none;
+    }
+
+    /* The shell ends where the fixed mobile nav starts, so every percentage
+       inside it (including the sheet's max-height) describes the map the
+       commuter can actually see, on notched and short screens alike. */
+    .planner-shell {
+        position: relative;
+        display: block;
+        flex: 1 1 auto;
+        min-height: 0;
+        margin-bottom: calc(70px + env(safe-area-inset-bottom));
+        padding: 0;
+        gap: 0;
+    }
+
+    .planner-map-wrap {
+        position: absolute;
+        inset: 0;
+        min-height: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .planner-panel {
+        --sheet-pad-x: 1rem;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        /* Leaflet's controls use z-index 1000; the sheet must paint above
+           them or the map attribution shows through its content. */
+        z-index: 1010;
+        max-height: min(72%, 620px);
+        padding: 0.55rem var(--sheet-pad-x) 1.1rem;
+        border-radius: 18px 18px 0 0;
+        border: 0;
+        box-shadow: 0 -18px 40px -24px rgba(36, 59, 139, 0.5);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        transition: max-height 0.24s ease;
+    }
+
+    .planner-panel.is-collapsed {
+        max-height: 3.45rem;
+        overflow: hidden;
+    }
+
+    /* While collapsed only the handle should show, not a clipped slice of the
+       prototype notice. */
+    .planner-panel.is-collapsed .sample-banner {
+        display: none;
+    }
+
+    /* Keep the OpenStreetMap credit visible above the collapsed sheet instead
+       of underneath it. */
+    .planner-shell:has(.planner-panel.is-collapsed) .leaflet-bottom {
+        bottom: 4rem;
+    }
+
+    /* With the sheet open, park the credit on the sheet's top edge so the map
+       data is still attributed while the form is in use. */
+    .planner-shell:has(.planner-panel:not(.is-collapsed)) .leaflet-bottom {
+        bottom: min(calc(72% + 0.4rem), calc(620px + 0.4rem));
+    }
+
+    /* The handle scrolls with the sheet content, so pin it to the top of the
+       scrollport: the sheet can then be collapsed from any scroll position. */
+    .planner-sheet-handle {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        width: calc(100% + var(--sheet-pad-x) + var(--sheet-pad-x));
+        min-height: 2.4rem;
+        margin: 0 calc(0rem - var(--sheet-pad-x)) 0.35rem;
+        padding: 0.2rem 0.4rem 0.4rem;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--heading);
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .planner-sheet-handle__bar {
+        position: absolute;
+        top: 0.35rem;
+        width: 2.4rem;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--line);
+    }
+
+    .planner-sheet-handle__chevron {
+        font-size: 1rem;
+        line-height: 1;
+        color: var(--slate);
+    }
+
+    .planner-panel.is-collapsed .planner-sheet-handle__chevron {
+        transform: rotate(180deg);
+    }
+
+    .map-overlay--controls {
+        top: 0.7rem;
+        right: 0.7rem;
+    }
+
+    .map-button {
+        width: 2.6rem;
+        height: 2.6rem;
+        font-size: 1.1rem;
+    }
+
+    /* The map is already behind the sheet; keep the legend out of the way. */
+    .map-overlay--legend {
+        display: none;
+    }
+
+    .planner-panel .sample-banner {
+        padding: 0.5rem 0.65rem;
+        font-size: 0.75rem;
+        margin-bottom: 0.7rem;
+    }
+
+    .journey-card {
+        padding: 0.95rem;
+    }
+
+    .planner-panel .btn {
+        min-height: 46px;
+    }
+}
+
+@media (max-width: 520px) {
+    /* Narrow phones: a slimmer header buys the map ~13px of height. */
+    .planner-header {
+        padding: 0.3rem 0.7rem;
+        padding-top: max(0.3rem, env(safe-area-inset-top));
+    }
+
+    .planner-header .brand--compact .brand-mark {
+        width: 1.8rem;
+        height: 1.8rem;
+        border-radius: 10px;
+    }
+
+    .planner-header .brand-text strong {
+        font-size: 0.95rem;
+    }
+
+    .planner-header .brand-text small {
+        display: none;
+    }
+
+    .planner-header__meta {
+        font-size: 0.68rem;
+    }
+
+    .planner-panel {
+        --sheet-pad-x: 0.85rem;
+    }
+
+    .map-button {
+        width: 2.75rem;
+        height: 2.75rem;
+        font-size: 1.15rem;
+    }
+
+    .input-with-action {
+        flex-direction: column;
+    }
+}
+
+/* Very narrow phones: the clock wraps onto a second header row and costs more
+   map than it is worth, so keep the header on a single line. */
+@media (max-width: 370px) {
+    .planner-header__meta {
+        display: none;
+    }
+}
+
+/* Shallow screens: the sheet leaves a narrow map strip, so lay the map
+   controls out along it instead of stacking them past the sheet's edge. */
+@media (max-width: 899px) and (max-height: 700px) {
+    .planner-panel {
+        padding-top: 0.45rem;
+        padding-bottom: 0.9rem;
+    }
+
+    .planner-panel .sample-banner {
+        margin-bottom: 0.55rem;
+    }
+
+    .map-overlay--controls {
+        flex-direction: row;
+    }
+}
+
+/* Landscape phones: a bottom sheet over a ~240px map leaves almost nothing of
+   either. The expanded sheet takes the whole planner area, and the map (with
+   its controls) comes back as soon as the sheet is collapsed. */
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 520px) {
+    .planner-header {
+        padding-top: max(0.3rem, env(safe-area-inset-top));
+        padding-bottom: 0.3rem;
+    }
+
+    .planner-header__meta,
+    .planner-header .brand-text small {
+        display: none;
+    }
+
+    .planner-panel {
+        --sheet-pad-x: 1rem;
+        padding: 0.45rem var(--sheet-pad-x) 0.9rem;
+    }
+
+    .planner-panel:not(.is-collapsed) {
+        top: 0;
+        max-height: none;
+        padding-top: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    /* The handle is the only way back to the map, so give it a little more
+       height to hit while the long form scrolls underneath it. */
+    .planner-panel:not(.is-collapsed) .planner-sheet-handle {
+        padding-top: 0.55rem;
+        padding-bottom: 0.5rem;
+    }
+}
+
+
+/* Result comparison ------------------------------------------------------- */
+.results-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    margin: 0.2rem 0 0.7rem;
+}
+
+.results-toolbar[hidden] {
+    display: none;
+}
+
+.results-toolbar > span {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--slate);
+}
+
+.results-toolbar__chips {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.results-toolbar__chips button {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--heading);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.32rem 0.65rem;
+    cursor: pointer;
+}
+
+.results-toolbar__chips button:hover {
+    border-color: var(--electric);
+    color: var(--teal-text);
+}
+
+.results-toolbar__chips button.is-active {
+    border-color: var(--electric);
+    background: var(--green-100);
+    color: var(--teal-text);
+}
+
+@media (max-width: 899px) {
+    .results-toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .results-toolbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .results-toolbar__chips {
+        flex-wrap: nowrap;
+    }
+
+    .results-toolbar__chips button {
+        white-space: nowrap;
+    }
+}
+
+.journey-card__fare {
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Signature connected endpoints ------------------------------------------- */
+.journey-endpoints {
+    position: relative;
+    display: grid;
+    gap: 0.6rem;
+    padding-left: 2.6rem;
+}
+
+.journey-endpoint {
+    position: relative;
+}
+
+.journey-endpoint__marker {
+    position: absolute;
+    left: -2.6rem;
+    top: 0.85rem;
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 50%;
+    background: var(--deep-harbor);
+    color: var(--white);
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 0.85rem;
+    border: 3px solid var(--white);
+    box-shadow: 0 2px 8px rgba(36, 59, 139, 0.25);
+    z-index: 2;
+}
+
+.journey-endpoint__marker--dest {
+    background: var(--coral-strong);
+    border-radius: 8px;
+}
+
+.journey-endpoints::before {
+    content: "";
+    position: absolute;
+    left: -1.75rem;
+    top: 2.7rem;
+    bottom: 2.7rem;
+    width: 2px;
+    background: linear-gradient(180deg, var(--deep-harbor), var(--electric-teal));
+    border-radius: 2px;
+    opacity: 0.55;
+}
+
+.swap-endpoints {
+    margin-left: 2.6rem;
+}
+
+/* Loading skeletons -------------------------------------------------------- */
+.journey-card--skeleton {
+    pointer-events: none;
+    cursor: default;
+}
+
+.skeleton-line {
+    height: 0.85rem;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--sea-mist) 0%, var(--cloud) 50%, var(--sea-mist) 100%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+    margin: 0.45rem 0;
+}
+
+.skeleton-line--short { width: 42%; }
+.skeleton-line--medium { width: 68%; }
+.skeleton-line--long { width: 92%; }
+
+@keyframes skeleton-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* Empty state ------------------------------------------------------------- */
+.journey-empty {
+    display: grid;
+    place-items: center;
+    text-align: center;
+    gap: 0.4rem;
+    padding: 2rem 1.2rem;
+    border: 1px dashed var(--line);
+    border-radius: 14px;
+    background: var(--cloud);
+}
+
+.journey-empty__icon {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    background: var(--sea-mist);
+    color: var(--teal-text);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+.journey-empty__icon::before {
+    content: "∅";
+}
+
+.journey-empty__title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--heading);
+    margin: 0.4rem 0 0;
+}
+
+.journey-empty__text {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin: 0;
+    max-width: 34ch;
+}
+
+/* Connected A → B → C path ---------------------------------------------- */
+.journey-card__path {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.55rem 0 0.35rem;
+}
+
+.journey-card__node {
+    display: grid;
+    place-items: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    background: var(--deep-harbor);
+    color: var(--white);
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 0.72rem;
+    border: 2px solid var(--white);
+    box-shadow: 0 1px 4px rgba(36, 59, 139, 0.25);
+    flex: none;
+}
+
+.journey-card__node--transfer {
+    background: var(--sunset-amber);
+    color: var(--deep-harbor);
+    border-radius: 6px;
+}
+
+.journey-card__node--dest {
+    background: var(--coral-strong);
+}
+
+.journey-card__arrow {
+    color: var(--slate);
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+/* Prominent fare ---------------------------------------------------------- */
+.journey-card__fare--primary {
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--teal-text);
+    letter-spacing: -0.01em;
+}
+
+/* Respect reduced motion for shimmer */
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-line {
+        animation: none;
+    }
+}
+
+/* Microinteractions -------------------------------------------------------- */
+.journey-card {
+    transform-origin: center;
+}
+
+.journey-card:active {
+    transform: translateY(0) scale(0.992);
+}
+
+.journey-card.is-selected {
+    animation: card-select 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes card-select {
+    0% { box-shadow: 0 0 0 0 rgba(38, 157, 214, 0.35); }
+    100% { box-shadow: 0 0 0 3px rgba(38, 157, 214, 0.16), var(--shadow-sm); }
+}
+
+.journey-card__node {
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease;
+}
+
+.journey-card:hover .journey-card__node--dest {
+    transform: scale(1.08);
+}
+
+.map-marker--current {
+    animation: marker-pulse 1.6s ease-out infinite;
+}
+
+@keyframes marker-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(74, 144, 217, 0.55); }
+    70% { box-shadow: 0 0 0 10px rgba(74, 144, 217, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(74, 144, 217, 0); }
+}
+
+.journey-empty__icon {
+    animation: empty-float 2.4s ease-in-out infinite;
+}
+
+@keyframes empty-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+
+.swap-endpoints:active {
+    transform: scale(0.96);
+}
+
+.map-button:active {
+    transform: scale(0.94);
+}
+
+/* Expandable details ------------------------------------------------------- */
+details.disclosure {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    padding: 0.6rem 0.85rem;
+}
+
+details.disclosure > summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--heading);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 32px;
+}
+
+details.disclosure > summary::-webkit-details-marker { display: none; }
+
+details.disclosure > summary::before {
+    content: "▸";
+    color: var(--teal-text);
+    transition: transform 0.18s ease;
+    display: inline-block;
+}
+
+details.disclosure[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+details.disclosure[open] > summary {
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .journey-empty__icon,
+    .map-marker--current { animation: none; }
+}
+
+/* Journey card polish */
+.journey-card {
+    background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+    border-color: var(--line);
+}
+.journey-card.is-selected {
+    background: linear-gradient(180deg, var(--selected-bg) 0%, var(--surface) 70%);
+    border-color: var(--electric-teal);
+}
+.journey-card__fare--primary {
+    text-shadow: 0 1px 0 var(--text-shadow-soft);
+}
+.journey-card__node {
+    box-shadow: 0 2px 6px rgba(36, 59, 139, 0.28);
+}
+.journey-card__path { padding: 0.15rem 0; }
+.journey-card__arrow { color: var(--electric-teal); }
+
+/* Dark theme ---------------------------------------------------------------
+ * The page fills from tokens; the map keeps its own tiles, so only the
+ * surrounding chrome, overlays and Leaflet controls are adjusted here.
+ */
+html[data-theme="dark"] .planner-page {
+    background: var(--paper);
+}
+
+html[data-theme="dark"] .map-overlay {
+    box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.75);
+}
+
+html[data-theme="dark"] .leg-card[data-vehicle="multicab"] {
+    border-left-color: #4E9AD6;
+}
+
+html[data-theme="dark"] .planner-notice {
+    border-left-color: var(--notice-accent);
+}
+
+html[data-theme="dark"] .leaflet-bar a,
+html[data-theme="dark"] .leaflet-bar a:hover {
+    background-color: var(--surface);
+    color: var(--ink);
+    border-bottom-color: var(--line);
+}
+
+html[data-theme="dark"] .leaflet-container .leaflet-control-attribution {
+    background: rgba(8, 25, 29, 0.82);
+    color: var(--muted);
+}
+
+html[data-theme="dark"] .leaflet-container .leaflet-control-attribution a {
+    color: var(--teal-text);
+}
+
+html[data-theme="dark"] .map-marker {
+    border-color: rgba(255, 255, 255, 0.85);
+}

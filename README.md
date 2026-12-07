@@ -1,0 +1,470 @@
+# SakayTacloban
+
+Commuter route information system for jeepneys and multicabs in Tacloban City, plus a
+TOMECO route-maintenance dashboard.
+
+> **Prototype data notice.** Every route, stop, schedule, transfer point, restriction and
+> fare shipped with this build is **SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION**.
+> Replace it with verified TOMECO / LTFRB Regional Office VIII records before showing the
+> system to commuters. The labels are stored in each `data/*.json` `_meta` block and shown
+> in the interface.
+
+---
+
+## 1. What this repository actually contains
+
+The project folder was empty when work started (no `composer.json`, no `artisan`, no
+existing Laravel app, no route data), so a **fresh Laravel 12.75 application** was
+scaffolded here and the SakayTacloban features were built on top of it. There was no
+existing code to inspect or preserve.
+
+Technology: PHP 8.2, Laravel 12, Blade, plain CSS and vanilla JavaScript, Leaflet 1.9.4
+with OpenStreetMap tiles in light mode and Esri's World Dark Gray Canvas in dark mode,
+Leaflet-Geoman for map editing, JSON files for transportation data. No React/Vue/Angular, no frontend build step.
+
+## 2. Running it
+
+PHP and Composer are not on this machine's PATH, but XAMPP provides PHP 8.2.12 and a
+project-local Composer was installed at `tools/composer.phar`. Composer dependencies are
+already installed in `vendor/`.
+
+```bash
+# from the project root, using XAMPP's PHP
+/c/xampp/php/php.exe artisan serve --port=8000
+```
+
+On Windows, adding `C:\xampp\php` to PATH lets you use plain `php artisan serve`.
+
+Open:
+
+| URL | Purpose |
+| --- | --- |
+| `http://127.0.0.1:8000/` | Landing page (no account needed) |
+| `http://127.0.0.1:8000/routes` | Route directory (browse published routes) |
+| `http://127.0.0.1:8000/routes/J01` | One route: stops, schedules, fare reference and map |
+| `http://127.0.0.1:8000/plan` | Journey planner and map |
+| `http://127.0.0.1:8000/admin/login` | TOMECO dashboard sign-in |
+
+If you move the project to another machine:
+
+```bash
+composer install
+php artisan key:generate   # only if .env is regenerated
+php artisan migrate --seed
+php artisan serve
+```
+
+`.env` is already configured with `APP_NAME="SakayTacloban"`, `APP_TIMEZONE=Asia/Manila`
+and `SESSION_DRIVER=file`. Administrative accounts live in the default SQLite database, so
+run the migrations and account seeder once:
+
+```bash
+php artisan migrate --seed
+```
+
+## 3. Landing page photograph
+
+Place your own photograph at:
+
+```
+public/images/tacloban-hero.jpg
+```
+
+The page references that exact path with CSS `background-image`, `background-size: cover`,
+`background-position: center`, and a dark overlay for text contrast. The image is never
+stretched. Until the file exists, a temporary dark-green gradient is shown with a small
+note naming the required path — no stock or AI-generated image is substituted. See
+`public/images/README.txt`.
+
+`public/images/social-preview.png` is the 1200×630 Open Graph/Twitter card linked from
+the public layouts. Regenerate it when the brand type, hero photo or route list changes.
+
+## 4. TOMECO accounts
+
+Accounts live in the `users` table with **bcrypt hashes** and a `role` column. Sign-in uses
+Laravel's standard web guard, and `AdminUserSeeder` creates these starter accounts:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| System administrator | `admin@tomeco.local` | `SakayTacloban#2026` |
+| TOMECO route editor | `editor@tomeco.local` | `Editor#2026` |
+| TOMECO publisher | `publisher@tomeco.local` | `Publisher#2026` |
+
+Change these before any real use. Editors can create/edit routes, add directions, draw
+geometry and manage stops/schedules/restrictions/reroutes, but their variants can only be
+saved as `draft` or `for_review`. Only administrators and publishers can mark a variant or
+a route `verified`/`published`/`archived`. Manage accounts and roles in the `users` table;
+the guard drops access automatically when an account is deleted.
+
+## 4a. Mapping a specific vehicle's route
+
+Admin → **Map routes** (`/admin/map`) is the entry point for drawing paths per vehicle type.
+Filter by **Jeepneys** or **Multicabs**, then open a route's map editor.
+
+1. Route master record (`/admin/routes`) — vehicle type, origin, destination.
+2. Schedule window (`/admin/schedules`) — required, because every direction variant belongs
+   to one operating window.
+3. **Add a direction** in the map editor — creates the outbound or return variant for that
+   schedule. The editor no longer dead-ends on a route that has no variant yet.
+4. Draw the path by clicking along the actual roads, drag points to adjust, undo, and save.
+   Manual drawing is always available; OSRM snapping is optional. Every mapped landmark is
+   shown as a dot on the editor map — click one to add or remove it from the stop order.
+5. Build the **stop order** by adding landmarks and dragging them into the order the vehicle
+   travels (arrow buttons do the same for keyboard users). The saved order is what the
+   planner uses: travel is only allowed from an earlier stop to a later one, and the order
+   drives boarding/drop-off instructions. Removing every stop is saved as an empty list.
+   Set the **variant status** on the same form.
+6. Place **boarding and drop-off points** with the two placement buttons: click the exact
+   waiting/unloading spot on the map, confirm the served landmark, name the point and save.
+   Existing points appear as map markers and can be removed from the sidebar. The clicked
+   coordinate is stored (`lat`/`lng`) and used by the commuter map, while the point still
+   belongs to a landmark the direction serves, so journey planning can use it. A landmark
+   that is not one of the direction's stops is rejected, as is a second point at the same
+   landmark for the same direction.
+7. Repeat for the return direction. It is never mirrored automatically. To save time, use
+   **Create reverse direction** on an existing direction: it copies the stored path and stop
+   order into the opposite direction on the **same schedule window**, reverses both the path
+   and the stop order, and gets its own geometry record. Review one-way roads and any
+   one-way loading area before publishing. **Duplicate** still copies without reversing
+   when the two directions are not simple opposites.
+8. A publisher verifies and publishes the route.
+
+## 4b. Pinning loading and unloading points
+
+Admin → **Loading points** (`/admin/loading-points`) records where vehicles actually stop
+for passengers. Tap the map to drop a pin at the exact curbside spot, choose whether it is
+a **loading** point (pick up), **unloading** point (drop off) or **both**, attach it to the
+landmark/stop it serves, and save. Existing pins are drawn by type, and the page ranks the
+barangays where the most loading and unloading points are pinned. All pins are sample data
+until TOMECO field-checks them.
+
+The commuter planner resolves a pinned spot to the nearest recorded loading or unloading
+point within about 500 m, falling back to the stop landmark when no curbside pin exists. The
+walking step names that point and shows the straight-line estimate. The admin map is only a
+placement aid; it never writes transportation data itself.
+
+A variant is offered to commuters only when all of the following are true: the variant and
+its route are `published`/`verified`, its schedule is active at the current Asia/Manila
+time and inside its effective dates, no verified restriction blocks it, **and it has a saved
+road path of at least two points**. An unmapped or draft variant is never shown.
+
+## 5. How the system is organised
+
+### Commuter flow
+
+```
+/routes  ──►  published routes only (browse, search, vehicle filter)
+/routes/{code}  ──►  directions, stop order, operating windows, fare reference, map
+
+/plan  ──►  POST /api/journeys  ──►  RouteMatcher
+                                     ├── RouteScheduleService  (time/day/dates/restrictions/reroutes)
+                                     ├── RouteGeometryService  (stored GeoJSON, leg distance)
+                                     ├── FareCalculator        (stored fare references)
+                                     └── JourneyInstructionService
+```
+
+- Direct journeys are always preferred. If one exists, **only** direct journeys are
+  returned: A → B, exactly two markers, no transfer.
+- If not, single-transfer journeys are searched: A → B → C, three markers, transfer only
+  when the middle landmark is a recorded transfer point served by both route ids.
+- Variants must be published/verified, inside their schedule window for the current
+  **Asia/Manila** time, inside their effective dates, and not blocked by an active
+  verified restriction.
+- Approved temporary reroutes replace geometry/stops only inside their start/end period.
+- A pinned spot (GPS or a map tap) is not a landmark. It resolves to the nearest
+  **loading point** (for a starting spot) or **unloading point** (for a destination) pinned
+  by TOMECO personnel on the road, within about 500 m, falling back to the stop itself when
+  no curbside point has been recorded. The planner adds a walking step to that exact spot.
+  Both ends can be pinned: the board/alight pair on one direction with the shortest total
+  walk wins, and a pin more than about 500 m from every loading/unloading point and stop is
+  rejected with a message.
+- `/routes` lists only `published`/`verified` routes. Each card shows the vehicle type, corridor, operating windows and stop names. Search matches the route code, name, description and stop names, and the vehicle filter separates jeepneys from multicabs. A route with any variant available at the current Asia/Manila time is marked **In service now**. Status is evaluated once per request and shown with its timestamp.
+- `/routes/{code}` opens one published route: every visible direction window with its day/time range and effective dates, the ordered stop list the planner uses, the stored fare reference (base fare, base distance and per-kilometre rate) and a Leaflet map. The map draws one direction at a time from the stored GeoJSON path and numbers the stops in travel order; no path is invented. Draft routes and draft variants are never listed or rendered.
+- Every plan also carries commuter notices: a rush-hour message when the search falls in a
+  configured weekday peak window, and a **road change** message when a verified one-way
+  restriction is active on a road used by this trip. Notices are sample advisories, not
+  official TOMECO or LTFRB alerts.
+- The map draws each walk as a dashed **straight line** from pin to stop, labelled as an
+  estimate; there is no pedestrian routing behind it, so no walking path is invented.
+- After a search the address bar carries the trip: landmark ids, or `origin_lat`/`origin_lng`
+  and `destination_lat`/`destination_lng` for pinned ends. Reopening or sharing that URL
+  restores the pins and plans the same trip; a landmark-only trip keeps the plain ids.
+
+### Journey request, step by step
+
+1. **Page.** `GET /plan` → `PlannerController@index()` loads landmarks, fare categories
+   and the current Asia/Manila time, then renders `planner.blade.php`. `public/js/app.js`
+   wires the form, resolves typed names to landmark ids (`destination-search.js`) and asks
+   for GPS only when the commuter presses the location button (`location.js`).
+2. **Request.** The form posts JSON to `POST /api/journeys` with landmark ids or
+   `origin_lat`/`origin_lng` + `destination_lat`/`destination_lng`, a fare category and an
+   optional `at`. `PlannerController@journeys()` validates required-without pairs, city
+   bounds and the category, and ignores `at` unless `sakay.allow_time_override` is on.
+3. **Match.** `RouteMatcher::plan()` takes over: `RouteScheduleService::now()` fixes the
+   clock, `TransportationDataProvider` resolves the landmarks, and `prepareVariants()`
+   keeps only variants that `variantIsAvailable()` accepts — published route and variant,
+   a drawn path, an active schedule, and no blocking restriction. Active reroute stops are
+   used instead of the variant's own stops.
+4. **Pins.** If an end has no landmark, the matcher resolves the pin to the nearest recorded
+   loading/unloading point (falling back to the stop itself) within 500 m. When both ends
+   are pinned, it picks the board/alight pair on one direction with the shortest total walk.
+5. **Search.** Direct variants whose stop order visits the origin before the destination are
+   built first; only when none exist does the matcher look for a shared recorded transfer
+   point served by both routes. Each leg uses stored geometry
+   (`RouteGeometryService::legGeometry()`), is priced by `FareCalculator::calculate()` and
+   gains its recorded boarding/drop-off points.
+6. **Finish.** `finalise()` adds step-by-step text (`JourneyInstructionService::build()`),
+   leg count and total minutes. `result()` returns the context, up to five journeys, any
+   rush-hour/one-way advisories and the sample-data label. Planning writes nothing to `data/`.
+7. **Render.** `app.js#handleResults()` passes the payload to `Sakay.RouteResults`
+   (cards and detail), `Sakay.MapView` (stored paths, A/B/C markers, dashed walk hints) and
+   `Sakay.Fare`, then mirrors the trip into the URL so it can be shared or reopened.
+
+### Backend files
+
+| Path | Role |
+| --- | --- |
+| `app/Services/TransportationDataProvider.php` | Only gateway to `data/*.json`; locked writes, JSON validation, backups, activity log |
+| `app/Services/RouteScheduleService.php` | Time/day/date/schedule/restriction/reroute resolution |
+| `app/Services/RouteGeometryService.php` | GeoJSON LineString parsing, leg slicing, haversine distance |
+| `app/Services/RouteMatcher.php` | A→B and A→B→C matching and rejection rules |
+| `app/Services/FareCalculator.php` | Distance-based fare from stored references; verified-discount-only policy |
+| `app/Services/JourneyInstructionService.php` | Step-by-step directions |
+| `app/Services/RoadSnappingService.php` | Optional OSRM snapping; reports unavailability and never blocks manual drawing |
+| `app/Models/User.php` | TOMECO account model and role helpers |
+| `database/seeders/AdminUserSeeder.php` | Starter administrator/editor/publisher accounts |
+| `app/Http/Middleware/AuthenticateAdmin.php` | Laravel auth guard for `/admin` |
+| `app/Http/Middleware/EnsureAdminRole.php` | Role gate for publishing |
+| `app/Http/Controllers/LandingController.php` | Landing page, hero-image detection |
+| `app/Http/Controllers/PlannerController.php` | Planner page, landmark API, journey API |
+| `app/Http/Controllers/PublicRouteController.php` | Public route directory (`/routes`, `/routes/{code}`) |
+| `app/Http/Controllers/Admin/AdminMapController.php` | Vehicle-type route mapping overview (`/admin/map`) |
+| `app/Http/Controllers/Admin/AdminMapEditorController.php` | Direction creation, geometry drawing/saving, optional snapping |
+| `app/Http/Controllers/Admin/AdminLoadingPointController.php` | Pin loading/unloading points on the map (`/admin/loading-points`) |
+| `app/Http/Controllers/Admin/*` | Dashboard, routes, landmarks, stops, loading points, fares, schedules, restrictions, reroutes, history, data |
+
+### Frontend files
+
+```
+public/css/app.css, landing.css, planner.css, routes.css, admin.css
+public/js/location.js            GPS requested only on button press
+public/js/map.js                 Leaflet map, layer groups, legend toggles, markers
+public/js/map-theme.js           Theme-aware base tiles (OSM light / Esri dark)
+public/js/destination-search.js  Landmark datalist + id resolution
+public/js/route-results.js       Result cards and A→B / A→B→C detail rendering
+public/js/fare-display.js        Fare formatting and sample labelling
+public/js/journey-instructions.js Step list
+public/js/app.js                 Planner orchestration
+public/js/route-directory-map.js  Route detail map: one direction at a time, numbered stops
+public/js/admin-route-editor.js  Manual drawing, point editing, undo, optional snapping
+public/js/admin-loading-points.js  Pin loading/unloading points on the admin map
+```
+
+### Phones, tablets and desktop
+
+The same pages serve desktop and touch devices; there is no separate mobile app.
+
+- **Commuter planner.** Up to 720px the map is shown first, the legend starts
+  collapsed (open it from its *Map legend* summary) and sits above the attribution
+  line, and tapping a journey scrolls its detail into view. Map controls, legend
+  checkboxes and summary rows keep ~40px touch targets, and the zoom buttons grow
+  to 40px on touch devices. Either end of a trip can be pinned on the map.
+- **TOMECO dashboard.** Up to 900px the sections move behind a **Menu** button that
+  opens one scrollable row and closes on a link tap, Escape or an outside click.
+  Up to 700px tables become labelled cards, so no admin table needs sideways scrolling.
+  The map editor shows the map before its control column on small screens, with every
+  landmark as a clickable dot and the route's stops numbered on the map.
+- **Forms.** Phone browsers get 16px form text so they do not zoom when a field is
+  focused, and buttons keep a 42–46px touch target. In admin cards, paired date/time
+  fields wrap instead of pushing past the card edge, and the map editor's stop-order
+  arrows are 36px square.
+- The layouts are CSS breakpoints plus a few lines of JavaScript. Check them on a
+  real phone before field use; they have not been tested on physical devices here.
+
+### Data files (outside `public/`)
+
+```
+data/routes.json               route master records + verification status
+data/route_variants.json       direction + schedule + geometry + ordered stops
+data/route_schedules.json      time windows, days, effective dates
+data/route_geometries.json     GeoJSON LineStrings (lng, lat), sample paths on OSM roads
+data/landmarks.json            115 sample landmarks: names, positions snapped to OSM roads
+data/boarding_points.json      boarding locations per route + direction
+data/dropoff_points.json       drop-off locations
+data/loading_points.json       TOMECO-pinned loading/unloading curbside spots
+data/transfer_points.json      transfer locations + routes that serve them
+data/fares.json                fare references per vehicle type
+data/road_restrictions.json    prohibited variants with day/time/date windows
+data/temporary_reroutes.json   approved overrides with effective periods
+data/activity_log.json         administrative change history
+```
+
+Writes are protected with `flock`, written to a temporary file, re-decoded, then renamed;
+the previous file is copied to `data/backups/` first.
+
+## 6. Testing
+
+```bash
+/c/xampp/php/php.exe artisan test
+```
+
+110 tests / 690 assertions cover:
+
+- landing page and planner load without login; sample-data notice visible
+- route directory lists published routes only, hides drafts, filters by vehicle type,
+  searches route names and stop names, shows an empty state, links every published card to
+  a detail page that responds successfully, and writes nothing
+- route detail shows stops, operating windows and fare reference, is case-insensitive on
+  the code, renders the direction map configuration, rejects unknown/unpublished routes,
+  and hides draft variants
+- direct journey: two markers, no transfer, one fare, including the reverse Robinsons →
+  City Hall direction (one ride, not two)
+- a pinned spot beside the road resolves to its nearest loading point and gets a walking
+  instruction before the ride; a pinned destination resolves to its nearest unloading point
+  after the origin and adds a walking instruction after the drop-off; pinning both ends
+  picks the board/alight pair with the shortest total walk; a pin more than ~500 m from
+  every loading/unloading point and stop returns a message
+- rush-hour searches include a weekday peak notice, and an active verified one-way rule
+  adds a road-change notice to the plan; both are sample advisories
+- two-vehicle journey: three markers, two legs, transfer served by both routes, summed fare
+- unverified discounts are **not** applied
+- morning / evening / weekend variants selected at the right time; morning-only stops
+  rejected in the afternoon; routes outside their schedule not offered
+- unpublished routes never offered
+- active one-way restriction blocks its variant; the same trip works outside the window
+- stored LineString geometry used for legs
+- approved reroute overrides geometry inside its period; expired reroute ignored
+- commuter searches write nothing to `data/`
+- admin pages require sign-in; wrong password rejected; sign-out clears the session
+- editor role cannot publish; publisher role can
+- geometry save works, out-of-area and single-point paths are rejected
+- GeoJSON export, duplicate route code rejection, draft creation
+- map overview filters by jeepney/multicab
+- a missing direction can be created, duplicate directions and foreign schedules are rejected
+- editors cannot create or save a published variant; publishers can
+- a variant without a drawn path is never offered
+- boarding points can be placed with map coordinates, validated against the direction's stops,
+  deduplicated, removed, and are reflected in the commuter planner payload
+- stop order is saved exactly as submitted, duplicates collapse, clearing stops persists,
+  unknown landmarks are rejected, and reversing the order changes which trips the planner allows
+- a direction can be duplicated from an existing path (geometry copied into a new independent
+  record, stop order copied or skipped), targets that already exist are rejected, a variant
+  from another route cannot be duplicated, and editors cannot duplicate as published
+- the editor shows every landmark on the map and creates the reverse direction in one
+  action with reversed path and stop order
+- boarding, drop-off and transfer points can be added and removed, and unknown landmarks or
+  point types are rejected
+- loading and unloading points can be pinned with map coordinates, validated against the
+  associated landmark and the city area, listed with the busiest barangays, and removed,
+  and the commuter planner is guided to the nearest recorded loading/unloading point
+- landmarks can be created, edited and deleted; duplicate names and coordinates outside the
+  city area are rejected, and a landmark still referenced by routes, stop orders, points or
+  reroutes cannot be deleted
+- fare references can be created, edited and deleted; only administrators and publishers can
+  mark a reference verified, and a reference attached to a route cannot be deleted; a route
+  cannot use a fare reference for the other vehicle type
+- schedules can be created, edited and deleted; overlapping windows on the same route are
+  rejected while the same window on another route is allowed
+- restrictions and temporary reroutes can be created, edited and deleted, and unknown
+  variants, geometries or stops are rejected
+- an exported/uploaded GeoJSON LineString can be imported onto a direction without touching
+  the original geometry, and a file with no LineString is rejected
+- the activity log can be searched, and catalogue writes require a signed-in administrator
+- snapping reports unavailable when OSRM is not configured
+- `data/` files are not publicly reachable
+
+Tests run against a temporary copy of `data/`, so the real records are not modified.
+
+### Last live check (manual)
+
+Served with `php artisan serve` on port 8123 and checked over HTTP on 2026-12-04:
+
+- `/routes` and `/routes/J01` return 200; the draft route `J03` and an unknown code return 404
+- the directory lists exactly the four published routes (J01, J02, M01, M02) and links each
+  to its detail page; `?q=Real Street` returns one route and `?vehicle=multicab` returns two
+- `css/routes.css`, `js/route-directory-map.js`, `css/landing.css` and `css/app.css` return 200
+- the detail page renders Leaflet, the `#route-map-config` payload and all eight J01 variants
+- screenshots captured in headless Chrome (1440px desktop and 390px mobile emulation) showed
+  the map tiles loading, directional paths drawn with numbered stops 1–5, and a stacked mobile
+  layout with no horizontal overflow (`scrollWidth` 390 = viewport 390 on both pages)
+
+### Testing route time windows
+
+`SAKAY_ALLOW_TIME_OVERRIDE` is enabled outside production, so `/plan` shows an optional
+"preview another date and time" field and `POST /api/journeys` accepts `"at": "2026-12-02 06:30"`.
+Everyone else gets the real Asia/Manila clock. Disable with `SAKAY_ALLOW_TIME_OVERRIDE=false`
+in `.env`.
+
+## 7. Optional road snapping (not configured at runtime)
+
+`RoadSnappingService` calls an OSRM `/match` endpoint only when `OSRM_BASE_URL` is set.
+Runtime snapping is **not configured here**, and the app says so. Manual drawing is always
+available, and a snapped path is only a suggestion that TOMECO personnel must inspect,
+accept or reject.
+
+The shipped `data/route_geometries.json` sample paths were rebuilt offline from each
+direction's ordered stops through the public OSRM demo server, so the drawn line follows
+OpenStreetMap roads. They remain **sample data**, not field-verified TOMECO paths; rerun
+`node tools/snap-sample-geometries.mjs --snap-landmarks` after changing the sample stops.
+
+```dotenv
+OSRM_BASE_URL=
+OSRM_PROFILE=driving
+```
+
+### Importing more landmarks
+
+`tools/import-landmarks.mjs` geocodes the names in
+`tools/landmark-candidates.txt` (one place per line, `#` comments) and appends the
+results to `data/landmarks.json`. It keeps only places inside the Tacloban core
+bounding box, skips names already present, skips results within 40 m of an existing
+landmark, backs up the file first, and never prints the key.
+
+```bash
+node tools/import-landmarks.mjs --provider=nominatim --limit=100
+node tools/snap-sample-geometries.mjs --snap-landmarks
+```
+
+Providers are `maptiler`, `geoapify`, `locationiq`, `opencage` and `nominatim`.
+Set the matching key in `.env` (`MAPTILER_KEY`, `GEOAPIFY_KEY`, `LOCATIONIQ_KEY`,
+`OPENCAGE_KEY`). `nominatim` needs no key but honours `GEOCODER_CONTACT` in its
+`User-Agent`, and the tool spaces its requests to respect the free service. Add `--dry-run` to preview without writing.
+
+The current 115 landmarks were imported with the free OpenStreetMap geocoder and
+snapped with OSRM, which is why the file still calls itself sample data. A geocoder
+finds the place, not the curb-side waiting spot, so TOMECO must still field-check it.
+
+## 8. Known limitations (be honest about these)
+
+- JSON storage is a prototype. Concurrent administrators can overwrite each other; a shared
+  deployment needs MySQL with proper transactions/locking and a real audit table.
+- Administrative accounts already use Laravel's database guard, but the seeded passwords
+  are public defaults and must be changed before deployment.
+- Sample route geometry follows OSM roads after the offline OSRM rebuild, but it is not
+  field-verified TOMECO geometry and must be reviewed in the map editor before
+  publication. One-way roads can make the return path differ from the outbound path.
+- A pinned spot shows a **straight-line estimate** of the walk to the nearest loading or
+  unloading point, not a turn-by-turn walking path. This applies at both ends: a pinned
+  destination adds a walk from the drop-off point. The dashed line on the map is that
+  estimate, not a footpath; the markers and text instructions are the guidance, and a pin
+  more than ~500 m from every recorded point and stop is rejected. Loading/unloading pins
+  are only as accurate as TOMECO's field placement, and rush-hour windows are sample
+  estimates, not live crowding data.
+- Landmark coordinates are sample points snapped to the nearest OSM road for map alignment;
+  the exact curb-side waiting position still needs field verification.
+- LTFRB approval is recorded as a flag/reference only. The system does not perform or imply
+  regulatory approval.
+- No commuter accounts, search history or location history are stored, by design.
+- HTTPS, deployment hardening, CSRF/session configuration for production, and backups off
+  the local disk are out of scope for this prototype.
+
+## 9. Next steps before real use
+
+1. Obtain verified routes, stops, loading/unloading points, transfer points, schedules,
+   observed rush-hour windows and LTFRB fare matrices.
+2. Replace sample `data/*.json` records (or migrate to MySQL behind the same provider API).
+3. Draw and field-check outbound and return geometry per variant in the map editor.
+4. Configure OSRM, if snapping is wanted, and test it against the local road network.
+5. Change the seeded account passwords and manage administrator/editor/publisher roles in
+   the `users` table.
+6. Put your photograph at `public/images/tacloban-hero.jpg`.

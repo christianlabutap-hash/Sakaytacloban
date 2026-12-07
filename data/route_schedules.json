@@ -1,0 +1,123 @@
+{
+  "_schema": {
+    "purpose": "Operating windows that decide when a variant is in service.",
+    "collection": "schedules",
+    "fields": {
+      "id": "sched-<random>.",
+      "route_id": "References routes.id.",
+      "name": "Window name, e.g. Morning service (sample).",
+      "days": "Day keys mon..sun; an empty list would mean every day.",
+      "start_time": "Start time in H:i, Asia/Manila.",
+      "end_time": "End time in H:i; may cross midnight.",
+      "effective_from": "First effective date, or null.",
+      "effective_to": "Last effective date, or null.",
+      "status": "draft | for_review | verified | published | archived.",
+      "label": "Provenance text."
+    },
+    "notes": "Overlapping windows on the same route and day are rejected by the admin form; evaluation uses Asia/Manila time."
+  },
+  "_meta": {
+    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+    "note": "Daily operating windows invented for development. Replace with verified TOMECO operator schedules.",
+    "timezone": "Asia/Manila",
+    "updated": "2026-12-02"
+  },
+  "schedules": [
+    {
+      "id": "sched-j01-am",
+      "route_id": "route-j01",
+      "name": "Morning service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "start_time": "05:00",
+      "end_time": "08:59",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-j01-day",
+      "route_id": "route-j01",
+      "name": "Daytime service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "start_time": "09:00",
+      "end_time": "16:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-j01-eve",
+      "route_id": "route-j01",
+      "name": "Evening service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "start_time": "16:01",
+      "end_time": "21:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-j01-weekend",
+      "route_id": "route-j01",
+      "name": "Weekend service (sample)",
+      "days": ["sat", "sun"],
+      "start_time": "05:00",
+      "end_time": "21:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-j02-all",
+      "route_id": "route-j02",
+      "name": "Daily service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "start_time": "05:00",
+      "end_time": "21:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-m01-all",
+      "route_id": "route-m01",
+      "name": "Daily service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "start_time": "05:00",
+      "end_time": "22:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-m02-all",
+      "route_id": "route-m02",
+      "name": "Airport service (sample)",
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "start_time": "04:30",
+      "end_time": "22:30",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "published",
+      "label": "SAMPLE SCHEDULE"
+    },
+    {
+      "id": "sched-j03-draft",
+      "route_id": "route-j03",
+      "name": "Draft example schedule",
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "start_time": "05:00",
+      "end_time": "19:00",
+      "effective_from": null,
+      "effective_to": null,
+      "status": "draft",
+      "label": "SAMPLE SCHEDULE"
+    }
+  ]
+}

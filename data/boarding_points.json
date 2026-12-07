@@ -1,0 +1,31 @@
+{
+  "_schema": {
+    "purpose": "Exact curbside places where passengers board a route direction.",
+    "collection": "boarding_points",
+    "fields": {
+      "id": "bp-<route>-<direction>-<random>.",
+      "route_id": "References routes.id.",
+      "direction": "outbound or return.",
+      "landmark_id": "References landmarks.id; must be a stop of that direction.",
+      "name": "Label shown in journey instructions.",
+      "description": "Optional walking/boarding hint.",
+      "label": "Provenance, e.g. whether entered by TOMECO personnel."
+    },
+    "notes": "One point per route/direction/landmark; the editor rejects duplicates."
+  },
+  "_meta": {
+    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+    "note": "Boarding points are invented. Field verification is required.",
+    "updated": "2026-12-02"
+  },
+  "boarding_points": [
+    { "id": "bp-j01-city-hall", "route_id": "route-j01", "direction": "outbound", "landmark_id": "city-hall", "name": "SAMPLE boarding area – City Hall frontage", "description": "Wait along the City Hall frontage. Sample location only.", "label": "SAMPLE" },
+    { "id": "bp-j01-justice", "route_id": "route-j01", "direction": "outbound", "landmark_id": "justice-romualdez", "name": "SAMPLE boarding area – Justice Romualdez", "description": "Sample curbside boarding point.", "label": "SAMPLE" },
+    { "id": "bp-j01-sagkahan", "route_id": "route-j01", "direction": "outbound", "landmark_id": "sagkahan", "name": "SAMPLE boarding area – Sagkahan", "description": "Sample curbside boarding point.", "label": "SAMPLE" },
+    { "id": "bp-j01-ret-robinsons", "route_id": "route-j01", "direction": "return", "landmark_id": "robinsons-marasbaras", "name": "SAMPLE boarding area – Robinsons Marasbaras", "description": "Sample terminal-side boarding point.", "label": "SAMPLE" },
+    { "id": "bp-j02-abucay", "route_id": "route-j02", "direction": "outbound", "landmark_id": "abucay-terminal", "name": "SAMPLE boarding area – Abucay Terminal", "description": "Sample terminal boarding point.", "label": "SAMPLE" },
+    { "id": "bp-j02-justice", "route_id": "route-j02", "direction": "outbound", "landmark_id": "justice-romualdez", "name": "SAMPLE boarding area – Justice Romualdez", "description": "Sample curbside boarding point.", "label": "SAMPLE" },
+    { "id": "bp-m01-city-hall", "route_id": "route-m01", "direction": "outbound", "landmark_id": "city-hall", "name": "SAMPLE boarding area – City Hall", "description": "Sample multicab boarding point.", "label": "SAMPLE" },
+    { "id": "bp-m02-city-hall", "route_id": "route-m02", "direction": "outbound", "landmark_id": "city-hall", "name": "SAMPLE boarding area – City Hall", "description": "Sample multicab boarding point for the airport service.", "label": "SAMPLE" }
+  ]
+}

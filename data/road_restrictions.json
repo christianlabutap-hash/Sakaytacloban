@@ -1,0 +1,59 @@
+{
+  "_schema": {
+    "purpose": "One-way/closure rules that temporarily remove specific route variants from journey planning.",
+    "collection": "restrictions",
+    "fields": {
+      "id": "res-<random>.",
+      "name": "Restriction name.",
+      "road": "Affected road shown in commuter notices.",
+      "description": "Optional explanation.",
+      "prohibited_variant_ids": "Array of route_variants.id blocked while active.",
+      "days": "Day keys mon..sun the rule applies.",
+      "start_time": "Start time in H:i, Asia/Manila.",
+      "end_time": "End time in H:i; may cross midnight.",
+      "effective_from": "First effective date, or null.",
+      "effective_to": "Last effective date, or null.",
+      "status": "draft | for_review | verified | published | archived; only verified/published affect commuters.",
+      "verified_by": "Account that verified it, or null.",
+      "label": "Provenance text."
+    },
+    "notes": "A restriction only blocks variants while its status, effective dates, day and time all match the current Asia/Manila clock."
+  },
+  "_meta": {
+    "label": "SAMPLE DATA – NOT OFFICIAL TRAFFIC INFORMATION",
+    "note": "These restrictions are invented examples. Real one-way roads and time-based restrictions must be verified with TOMECO and the Tacloban City traffic office. A restriction blocks the listed route variants only while it is effective.",
+    "updated": "2026-12-02"
+  },
+  "restrictions": [
+    {
+      "id": "res-j02-ret-evening",
+      "name": "SAMPLE restriction – evening one-way on Justice Romualdez Street",
+      "road": "Justice Romualdez Street (sample)",
+      "description": "Sample evening restriction used to demonstrate time-dependent direction filtering. Not a real Tacloban traffic rule.",
+      "prohibited_variant_ids": ["var-j02-ret"],
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "start_time": "16:00",
+      "end_time": "19:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "verified",
+      "verified_by": "sample.data",
+      "label": "SAMPLE"
+    },
+    {
+      "id": "res-real-st-morning",
+      "name": "SAMPLE restriction – Real Street morning loading ban",
+      "road": "Real Street (sample)",
+      "description": "Sample morning restriction that blocks the J01 morning variant on weekdays. Not a real Tacloban traffic rule.",
+      "prohibited_variant_ids": ["var-j01-out-am"],
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "start_time": "07:00",
+      "end_time": "09:00",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "status": "for_review",
+      "verified_by": null,
+      "label": "SAMPLE – NOT YET VERIFIED (ignored by the planner)"
+    }
+  ]
+}

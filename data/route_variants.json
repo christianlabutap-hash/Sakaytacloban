@@ -1,0 +1,174 @@
+{
+  "_schema": {
+    "purpose": "One direction of a route within one schedule window. Variants are what the planner actually offers.",
+    "collection": "variants",
+    "fields": {
+      "id": "var-<route>-<direction>-<random>.",
+      "route_id": "References routes.id.",
+      "direction": "outbound or return.",
+      "schedule_id": "References route_schedules.id; required before the direction can run.",
+      "geometry_id": "References route_geometries.id. Null/absent until a path is drawn; such a variant is never offered.",
+      "stops": "Ordered array of landmarks.id; travel order, earliest first.",
+      "status": "draft | for_review | verified | published | archived.",
+      "notes": "Optional provenance/editor note."
+    },
+    "notes": "Visible only when both the variant and its route are verified/published, the schedule is active, and no restriction blocks it."
+  },
+  "_meta": {
+    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+    "note": "Route variants connect a direction, a geometry and an ordered stop list. Every variant here is invented sample data.",
+    "updated": "2026-12-02"
+  },
+  "variants": [
+    {
+      "id": "var-j01-out-am",
+      "route_id": "route-j01",
+      "direction": "outbound",
+      "schedule_id": "sched-j01-am",
+      "geometry_id": "geom-j01-out-am",
+      "stops": ["city-hall", "real-st", "nula-nula", "sagkahan", "robinsons-marasbaras"],
+      "status": "published",
+      "notes": "SAMPLE – morning path via Real Street"
+    },
+    {
+      "id": "var-j01-ret-am",
+      "route_id": "route-j01",
+      "direction": "return",
+      "schedule_id": "sched-j01-am",
+      "geometry_id": "geom-j01-ret",
+      "stops": ["robinsons-marasbaras", "sagkahan", "nula-nula", "justice-romualdez", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – return path"
+    },
+    {
+      "id": "var-j01-out-day",
+      "route_id": "route-j01",
+      "direction": "outbound",
+      "schedule_id": "sched-j01-day",
+      "geometry_id": "geom-j01-out",
+      "stops": ["city-hall", "justice-romualdez", "nula-nula", "sagkahan", "robinsons-marasbaras"],
+      "status": "published",
+      "notes": "SAMPLE – daytime path"
+    },
+    {
+      "id": "var-j01-ret-day",
+      "route_id": "route-j01",
+      "direction": "return",
+      "schedule_id": "sched-j01-day",
+      "geometry_id": "geom-j01-ret",
+      "stops": ["robinsons-marasbaras", "sagkahan", "nula-nula", "justice-romualdez", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – return path"
+    },
+    {
+      "id": "var-j01-out-eve",
+      "route_id": "route-j01",
+      "direction": "outbound",
+      "schedule_id": "sched-j01-eve",
+      "geometry_id": "geom-j01-out-eve",
+      "stops": ["city-hall", "plaza-rizal", "nula-nula", "sagkahan", "robinsons-marasbaras"],
+      "status": "published",
+      "notes": "SAMPLE – evening path avoiding Real Street"
+    },
+    {
+      "id": "var-j01-ret-eve",
+      "route_id": "route-j01",
+      "direction": "return",
+      "schedule_id": "sched-j01-eve",
+      "geometry_id": "geom-j01-ret",
+      "stops": ["robinsons-marasbaras", "sagkahan", "nula-nula", "justice-romualdez", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – return path"
+    },
+    {
+      "id": "var-j01-out-we",
+      "route_id": "route-j01",
+      "direction": "outbound",
+      "schedule_id": "sched-j01-weekend",
+      "geometry_id": "geom-j01-we",
+      "stops": ["city-hall", "plaza-rizal", "sagkahan", "robinsons-marasbaras"],
+      "status": "published",
+      "notes": "SAMPLE – weekend path"
+    },
+    {
+      "id": "var-j01-ret-we",
+      "route_id": "route-j01",
+      "direction": "return",
+      "schedule_id": "sched-j01-weekend",
+      "geometry_id": "geom-j01-ret",
+      "stops": ["robinsons-marasbaras", "sagkahan", "plaza-rizal", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – weekend return path"
+    },
+    {
+      "id": "var-j02-out",
+      "route_id": "route-j02",
+      "direction": "outbound",
+      "schedule_id": "sched-j02-all",
+      "geometry_id": "geom-j02-out",
+      "stops": ["abucay-terminal", "gaisano-central", "justice-romualdez", "sto-nino-shrine", "up-tacloban", "sagkahan"],
+      "status": "published",
+      "notes": "SAMPLE – Abucay to Sagkahan"
+    },
+    {
+      "id": "var-j02-ret",
+      "route_id": "route-j02",
+      "direction": "return",
+      "schedule_id": "sched-j02-all",
+      "geometry_id": "geom-j02-ret",
+      "stops": ["sagkahan", "up-tacloban", "sto-nino-shrine", "justice-romualdez", "gaisano-central", "abucay-terminal"],
+      "status": "published",
+      "notes": "SAMPLE – Sagkahan to Abucay"
+    },
+    {
+      "id": "var-m01-out",
+      "route_id": "route-m01",
+      "direction": "outbound",
+      "schedule_id": "sched-m01-all",
+      "geometry_id": "geom-m01-out",
+      "stops": ["city-hall", "justice-romualdez", "nula-nula", "sagkahan", "robinsons-marasbaras", "vg-subdivision"],
+      "status": "published",
+      "notes": "SAMPLE – City Hall to V&G"
+    },
+    {
+      "id": "var-m01-ret",
+      "route_id": "route-m01",
+      "direction": "return",
+      "schedule_id": "sched-m01-all",
+      "geometry_id": "geom-m01-ret",
+      "stops": ["vg-subdivision", "robinsons-marasbaras", "sagkahan", "nula-nula", "justice-romualdez", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – V&G to City Hall"
+    },
+    {
+      "id": "var-m02-out",
+      "route_id": "route-m02",
+      "direction": "outbound",
+      "schedule_id": "sched-m02-all",
+      "geometry_id": "geom-m02-out",
+      "stops": ["city-hall", "plaza-rizal", "sagkahan", "robinsons-marasbaras", "tacloban-airport"],
+      "status": "published",
+      "notes": "SAMPLE – Downtown to Airport"
+    },
+    {
+      "id": "var-m02-ret",
+      "route_id": "route-m02",
+      "direction": "return",
+      "schedule_id": "sched-m02-all",
+      "geometry_id": "geom-m02-ret",
+      "stops": ["tacloban-airport", "robinsons-marasbaras", "sagkahan", "plaza-rizal", "city-hall"],
+      "status": "published",
+      "notes": "SAMPLE – Airport to Downtown"
+    },
+    {
+      "id": "var-j03-draft",
+      "route_id": "route-j03",
+      "direction": "outbound",
+      "schedule_id": "sched-j03-draft",
+      "geometry_id": "geom-j03-draft",
+      "stops": ["caibaan", "san-jose", "gaisano-central", "city-hall"],
+      "status": "draft",
+      "notes": "SAMPLE – draft, must never be offered to commuters"
+    }
+  ]
+}

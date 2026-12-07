@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" role="img" aria-label="SakayTacloban bus mark">
+  <g>
+    <circle cx="17" cy="36" r="8.5" fill="#FFFFFF"/>
+    <circle cx="47" cy="36" r="8.5" fill="#FFFFFF"/>
+    <rect x="5" y="6" width="54" height="30" rx="7" fill="#0D2A31"/>
+    <rect x="9" y="11" width="9" height="11" rx="2" fill="#FAF6EE"/>
+    <rect x="21" y="11" width="9" height="11" rx="2" fill="#FAF6EE"/>
+    <rect x="33" y="11" width="9" height="11" rx="2" fill="#FAF6EE"/>
+    <rect x="45" y="11" width="9" height="11" rx="2" fill="#FAF6EE"/>
+    <rect x="5" y="26" width="54" height="3" fill="#0E7C86"/>
+    <circle cx="17" cy="36" r="6.5" fill="#E2653F"/>
+    <circle cx="47" cy="36" r="6.5" fill="#E2653F"/>
+    <circle cx="17" cy="36" r="2.6" fill="#FFFFFF"/>
+    <circle cx="47" cy="36" r="2.6" fill="#FFFFFF"/>
+  </g>
+</svg>

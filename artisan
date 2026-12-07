@@ -1,0 +1,25 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Artisan CLI entry point.
+ *
+ * Loads Composer, builds the application from bootstrap/app.php and hands the
+ * command line to Laravel (routes/console.php registers the available commands).
+ */
+
+use Illuminate\Foundation\Application;
+use Symfony\Component\Console\Input\ArgvInput;
+
+define('LARAVEL_START', microtime(true));
+
+// Register the Composer autoloader...
+require __DIR__.'/vendor/autoload.php';
+
+// Bootstrap Laravel and handle the command...
+/** @var Application $app */
+$app = require_once __DIR__.'/bootstrap/app.php';
+
+$status = $app->handleCommand(new ArgvInput);
+
+exit($status);
