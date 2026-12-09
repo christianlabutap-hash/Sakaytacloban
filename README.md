@@ -15,27 +15,40 @@ TOMECO route-maintenance dashboard.
 
 The project folder was empty when work started (no `composer.json`, no `artisan`, no
 existing Laravel app, no route data), so a **fresh Laravel 12.75 application** was
-scaffolded here and the SakayTacloban features were built on top of it. There was no
-existing code to inspect or preserve.
+scaffolded here and the SakayTacloban features were built on top of it.
 
-Technology: PHP 8.2, Laravel 12, Blade, plain CSS and vanilla JavaScript, Leaflet 1.9.4
+Technology: PHP 8.2+, Laravel 12, Blade, plain CSS and vanilla JavaScript, Leaflet 1.9.4
 with OpenStreetMap tiles in light mode and Esri's World Dark Gray Canvas in dark mode,
 Leaflet-Geoman for map editing, JSON files for transportation data. No React/Vue/Angular, no frontend build step.
 
 ## 2. Running it
 
-PHP and Composer are not on this machine's PATH, but XAMPP provides PHP 8.2.12 and a
-project-local Composer was installed at `tools/composer.phar`. Composer dependencies are
-already installed in `vendor/`.
+### What you need
+
+- **PHP 8.2 or newer** with the `pdo_sqlite`, `mbstring`, `openssl`, `fileinfo` and `curl`
+extensions enabled (XAMPP, Laragon, Herd, `php` from your OS package manager, etc.).
+- **Composer 2** — <https://getcomposer.org/download/>.
+- **Node.js is not required.** The CSS and JavaScript are served straight from `public/`;
+the Vite files are unused skeleton leftovers.
+
+`vendor/`, `.env` and `database/database.sqlite` are intentionally **not** committed, so a
+fresh clone has to install and initialise them once.
+
+### First-time setup (fresh clone)
+
+Run these from the project root:
 
 ```bash
-# from the project root, using XAMPP's PHP
-/c/xampp/php/php.exe artisan serve --port=8000
+composer install
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
 ```
 
-On Windows, adding `C:\xampp\php` to PATH lets you use plain `php artisan serve`.
+The equivalent one-liner is `composer setup`; it does everything except `php artisan serve`.
 
-Open:
+Then open:
 
 | URL | Purpose |
 | --- | --- |
@@ -45,22 +58,33 @@ Open:
 | `http://127.0.0.1:8000/plan` | Journey planner and map |
 | `http://127.0.0.1:8000/admin/login` | TOMECO dashboard sign-in |
 
-If you move the project to another machine:
+`php artisan serve` prints the address it is listening on (usually port 8000; pass
+`--port=8001` if that port is taken). Administrative accounts live in the default SQLite
+database and are created by the seeder — see section 4 for the credentials.
+
+### Every later run
 
 ```bash
-composer install
-php artisan key:generate   # only if .env is regenerated
-php artisan migrate --seed
 php artisan serve
 ```
 
-`.env` is already configured with `APP_NAME="SakayTacloban"`, `APP_TIMEZONE=Asia/Manila`
-and `SESSION_DRIVER=file`. Administrative accounts live in the default SQLite database, so
-run the migrations and account seeder once:
+If dependencies or database changes are pulled in, rerun `composer install` and
+`php artisan migrate --seed`.
 
-```bash
-php artisan migrate --seed
-```
+### When it will not start
+
+| Message | Fix |
+| --- | --- |
+| `Failed opening required .../vendor/autoload.php` | `composer install` |
+| `No application encryption key has been specified` | `php artisan key:generate` |
+| `Database file at path ... does not exist` or `no such table: sessions` | `php artisan migrate --seed` |
+| `could not find driver` (SQLite) | Enable `pdo_sqlite` in `php.ini` and restart the terminal |
+| `'php' is not recognized` / `command not found` | Add PHP to `PATH`, or call the full path to `php` |
+| `composer: command not found` | Install Composer 2 and reopen the terminal |
+
+If the app starts but a page returns a 500, check `storage/logs/laravel.log`; the last
+error usually names the missing step. `storage/` and `bootstrap/cache/` must stay writable
+by the user running PHP (the committed `.gitignore` files keep the folders in Git).
 
 ## 3. Landing page photograph
 
@@ -305,7 +329,7 @@ the previous file is copied to `data/backups/` first.
 ## 6. Testing
 
 ```bash
-/c/xampp/php/php.exe artisan test
+php artisan test
 ```
 
 110 tests / 690 assertions cover:

@@ -20,7 +20,10 @@
 /storage/pail
 /vendor
 /data/backups
-/tools
+/tools/*
+!/tools/import-landmarks.mjs
+!/tools/landmark-candidates.txt
+!/tools/snap-sample-geometries.mjs
 Homestead.json
 Homestead.yaml
 Thumbs.db

@@ -1,0 +1,184 @@
+# Candidate Tacloban places for tools/import-landmarks.mjs.
+#
+# One place name per line; # starts a comment. The geocoder must find the name
+# inside the Tacloban bounding box, otherwise it is skipped. Names already in
+# data/landmarks.json, and results within 40 m of an existing landmark, are
+# skipped too. Anything imported is still SAMPLE DATA and needs field checking
+# by TOMECO: edit this list freely, the tool only adds what it finds.
+
+# Civic and government
+Tacloban City Hall
+Tacloban City Hall Annex
+Leyte Provincial Capitol
+Tacloban City Convention Center
+Tacloban City Astrodome
+Tacloban City Public Library
+Tacloban City Police Station
+Bureau of Fire Protection Tacloban City
+Tacloban City Post Office
+Bureau of Internal Revenue Tacloban City
+Land Transportation Office Tacloban City
+Philippine Statistics Authority Tacloban City
+Department of Public Works and Highways Leyte
+Commission on Elections Tacloban City
+Social Security System Tacloban City
+Tacloban City Health Office
+
+# Health
+Eastern Visayas Regional Medical Center
+Divine Word Hospital Tacloban
+St. Paul Hospital Tacloban
+Leyte Provincial Health Office
+
+# Schools and universities
+University of the Philippines Visayas Tacloban College
+Eastern Visayas State University
+Leyte Normal University
+Liceo del Verbo Divino
+Leyte National High School
+Sagkahan National High School
+Holy Infant College
+Asian Development Foundation College
+St. Scholastica's College Tacloban
+Eastern Visayas Regional Science High School
+
+# Churches
+Santo Niño Church Tacloban
+Tacloban Cathedral
+Redemptorist Church Tacloban
+Iglesia ni Cristo Tacloban City
+St. Joseph Parish Tacloban
+
+# Commercial and streets
+Robinsons Place Marasbaras
+Robinsons Place Tacloban North
+Gaisano Capital Tacloban
+Metro Gaisano Tacloban
+Puregold Tacloban
+Prince Warehouse Club Tacloban
+Tacloban City Public Market
+Real Street Tacloban
+Justice Romualdez Street Tacloban
+Avenida Veteranos Tacloban
+P. Zamora Street Tacloban
+Magsaysay Boulevard Tacloban
+
+# Transport and landmarks
+Daniel Z. Romualdez Airport
+Abucay Bus Terminal
+Tacloban New Bus Terminal
+Port of Tacloban
+San Juanico Bridge
+Sto. Niño Shrine and Heritage Museum
+Cancabato Bay
+
+# Barangays and districts
+Barangay Anibong Tacloban City
+Barangay Abucay Tacloban City
+Barangay Caibaan Tacloban City
+Barangay Cabalawan Tacloban City
+Barangay Camansihay Tacloban City
+Barangay Caridad Tacloban City
+Barangay Diit Tacloban City
+Barangay Sagkahan Tacloban City
+Barangay Marasbaras Tacloban City
+Barangay 1 Tacloban City
+Barangay 2 Tacloban City
+Barangay 3 Tacloban City
+Barangay 4 Tacloban City
+Barangay 5 Tacloban City
+Barangay 6 Tacloban City
+Barangay 7 Tacloban City
+Barangay 8 Tacloban City
+Barangay 9 Tacloban City
+Barangay 10 Tacloban City
+Barangay 11 Tacloban City
+Barangay 12 Tacloban City
+Barangay 13 Tacloban City
+Barangay 14 Tacloban City
+Barangay 15 Tacloban City
+Barangay 16 Tacloban City
+Barangay 17 Tacloban City
+Barangay 18 Tacloban City
+Barangay 19 Tacloban City
+Barangay 20 Tacloban City
+Barangay 21 Tacloban City
+Barangay 22 Tacloban City
+Barangay 23 Tacloban City
+Barangay 24 Tacloban City
+Barangay 25 Tacloban City
+Barangay 26 Tacloban City
+Barangay 27 Tacloban City
+Barangay 28 Tacloban City
+Barangay 29 Tacloban City
+Barangay 30 Tacloban City
+Barangay 31 Tacloban City
+Barangay 32 Tacloban City
+Barangay 33 Tacloban City
+Barangay 34 Tacloban City
+Barangay 35 Tacloban City
+Barangay 36 Tacloban City
+Barangay 37 Tacloban City
+Barangay 38 Tacloban City
+Barangay 39 Tacloban City
+Barangay 40 Tacloban City
+Barangay 41 Tacloban City
+Barangay 42 Tacloban City
+Barangay 43 Tacloban City
+Barangay 44 Tacloban City
+Barangay 45 Tacloban City
+Barangay 46 Tacloban City
+Barangay 47 Tacloban City
+Barangay 48 Tacloban City
+Barangay 49 Tacloban City
+Barangay 50 Tacloban City
+Barangay 51 Tacloban City
+Barangay 52 Tacloban City
+Barangay 53 Tacloban City
+Barangay 54 Tacloban City
+Barangay 55 Tacloban City
+Barangay 56 Tacloban City
+Barangay 57 Tacloban City
+Barangay 58 Tacloban City
+Barangay 59 Tacloban City
+Barangay 60 Tacloban City
+Barangay 61 Tacloban City
+Barangay 62 Tacloban City
+Barangay 63 Tacloban City
+Barangay 64 Tacloban City
+Barangay 65 Tacloban City
+Barangay 66 Tacloban City
+Barangay 67 Tacloban City
+Barangay 68 Tacloban City
+Barangay 69 Tacloban City
+Barangay 70 Tacloban City
+Barangay 71 Tacloban City
+Barangay 72 Tacloban City
+Barangay 73 Tacloban City
+Barangay 74 Tacloban City
+Barangay 75 Tacloban City
+Barangay 76 Tacloban City
+Barangay 77 Tacloban City
+Barangay 78 Tacloban City
+Barangay 79 Tacloban City
+Barangay 80 Tacloban City
+Barangay 81 Tacloban City
+Barangay 82 Tacloban City
+Barangay 83 Tacloban City
+Barangay 84 Tacloban City
+Barangay 85 Tacloban City
+Barangay 86 Tacloban City
+Barangay 87 Tacloban City
+Barangay 88 Tacloban City
+Barangay 89 Tacloban City
+Barangay 90 Tacloban City
+Barangay 91 Tacloban City
+Barangay 92 Tacloban City
+Barangay 93 Tacloban City
+Barangay 94 Tacloban City
+Barangay 95 Tacloban City
+Barangay 96 Tacloban City
+Barangay 97 Tacloban City
+Barangay 98 Tacloban City
+Barangay 99 Tacloban City
+Barangay 100 Tacloban City
