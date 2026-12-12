@@ -17,8 +17,8 @@ Sakay.MapView = (function () {
         second: '#1B6FA8',
         transfer: '#65AE50',
         walking: '#64748B',
-        // Each ride leg gets its own colour: first blue, then orange, then violet.
-        legs: ['#269DD6', '#E07B39', '#7C4DBE', '#0F9D8A'],
+        // Each ride leg gets its own colour: first blue, then violet, then teal.
+        legs: ['#269DD6', '#7C4DBE', '#0F9D8A', '#D9467B'],
         // Other journeys the planner returned, drawn beneath the chosen one.
         alternative: '#94A3B8',
         default: '#243B8B'
@@ -86,18 +86,20 @@ Sakay.MapView = (function () {
 
         /** Wrap custom HTML in a Leaflet divIcon. */
         function divIcon(html, className) {
+            var size = className === 'stop' ? [10, 10] : className === 'direction' ? [18, 18] : [30, 30];
+
             return L.divIcon({
                 html: html,
                 className: '',
-                iconSize: className === 'stop' ? [10, 10] : [30, 30],
-                iconAnchor: className === 'stop' ? [5, 5] : [15, 15]
+                iconSize: size,
+                iconAnchor: [size[0] / 2, size[1] / 2]
             });
         }
 
         /** Marker bubble markup for A/B/C and origin/transfer/destination kinds. */
-        function markerHtml(label, kind) {
+        function markerHtml(label, kind, transferIndex) {
             var modifier = kind === 'transfer'
-                ? ' map-marker--transfer'
+                ? ' map-marker--transfer map-marker--transfer-' + ((((transferIndex || 1) - 1) % 3) + 1)
                 : kind === 'destination'
                     ? ' map-marker--destination'
                     : kind === 'current'
@@ -393,14 +395,43 @@ Sakay.MapView = (function () {
             );
 
             line.addTo(layers.routes);
+            drawDirectionArrow(latlngs, palette[index % palette.length]);
 
             latchLegBounds(latlngs, index);
         }
 
+        /** A small arrow on a leg, showing the direction the vehicle travels. */
+        function drawDirectionArrow(latlngs, color) {
+            if (latlngs.length < 2) {
+                return;
+            }
+
+            var index = Math.floor(latlngs.length * 0.55);
+            index = Math.min(index, latlngs.length - 2);
+
+            var from = latlngs[index];
+            var to = latlngs[index + 1];
+            var dx = (to[1] - from[1]) * Math.cos(from[0] * Math.PI / 180);
+            var dy = to[0] - from[0];
+            var angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+            L.marker([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], {
+                icon: divIcon(
+                    '<div class="route-direction" style="transform: rotate(' + angle + 'deg); background:' + color + '">➤</div>',
+                    'direction'
+                ),
+                interactive: false,
+                keyboard: false,
+                zIndexOffset: 450
+            }).addTo(layers.routes);
+        }
+
         /**
          * Draw walking segments (to the first route, between routes and to the
-         * final destination) as dashed straight lines. They are estimates: the
-         * app holds no pedestrian routing data.
+         * final destination) as dashed lines. When the planner measured a
+         * pedestrian route the drawn line follows that footpath; otherwise it
+         * is the direct line between the two points and is labelled as an
+         * estimate.
          */
         function drawWalkLegs(journey) {
             (journey.walk_legs || []).forEach(function (walk) {
@@ -415,6 +446,14 @@ Sakay.MapView = (function () {
                     [walk.to.lat, walk.to.lng]
                 ];
 
+                if (Array.isArray(walk.path) && walk.path.length >= 2) {
+                    latlngs = walk.path.map(function (point) {
+                        return [point[1], point[0]];
+                    });
+                }
+
+                var kind = walk.measured ? 'measured walking route' : 'estimated walking distance';
+
                 L.polyline(latlngs, {
                     color: COLORS.walking,
                     weight: 3,
@@ -424,7 +463,7 @@ Sakay.MapView = (function () {
                     bubblingMouseEvents: false
                 })
                     .bindTooltip(
-                        (walk.label || 'Walk') + ' · about ' + (walk.metres || 0) + ' m (straight-line estimate)',
+                        (walk.label || 'Walk') + ' · about ' + (walk.metres || 0) + ' m (' + kind + ')',
                         { sticky: true }
                     )
                     .addTo(layers.walking);
@@ -476,13 +515,19 @@ Sakay.MapView = (function () {
 
         /** Draw the journey's labelled markers (A, B and C for transfers). */
         function drawMarkers(journey) {
+            var transferIndex = 0;
+
             (journey.markers || []).forEach(function (marker) {
                 if (typeof marker.lat !== 'number' || typeof marker.lng !== 'number') {
                     return;
                 }
 
+                if (marker.kind === 'transfer') {
+                    transferIndex += 1;
+                }
+
                 var point = L.marker([marker.lat, marker.lng], {
-                    icon: divIcon(markerHtml(marker.label, marker.kind), 'marker'),
+                    icon: divIcon(markerHtml(marker.label, marker.kind, transferIndex), 'marker'),
                     zIndexOffset: 800
                 })
                     .bindPopup('<strong>' + marker.label + ' · ' + (marker.name || '') + '</strong><br>' +

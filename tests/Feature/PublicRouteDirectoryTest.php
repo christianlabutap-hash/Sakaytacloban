@@ -19,9 +19,9 @@ class PublicRouteDirectoryTest extends TestCase
         $this->get('/routes')
             ->assertOk()
             ->assertSee('Route directory')
-            ->assertSee('J01')
-            ->assertSee('Downtown – Marasbaras')
-            ->assertSee('M01')
+            ->assertSee('JEEP-001')
+            ->assertSee('ROBINSON  PLACE - TACLOBAN')
+            ->assertSee('MULTI-002')
             ->assertSee('SAMPLE DATA');
     }
 
@@ -37,26 +37,26 @@ class PublicRouteDirectoryTest extends TestCase
     {
         $this->get('/routes?vehicle=jeepney')
             ->assertOk()
-            ->assertSee('Downtown – Marasbaras')
-            ->assertDontSee('City Hall – V&G');
+            ->assertSee('JEEP-001')
+            ->assertDontSee('MULTI-002');
 
         $this->get('/routes?vehicle=multicab')
             ->assertOk()
-            ->assertSee('City Hall – V&G')
-            ->assertDontSee('Downtown – Marasbaras');
+            ->assertSee('MULTI-002')
+            ->assertDontSee('JEEP-001');
     }
 
     public function test_route_directory_searches_route_names_and_stops(): void
     {
-        $this->get('/routes?q=airport')
+        $this->get('/routes?q=robinson')
             ->assertOk()
-            ->assertSee('Downtown – Airport')
-            ->assertDontSee('Downtown – Marasbaras');
+            ->assertSee('JEEP-001')
+            ->assertDontSee('MULTI-002');
 
-        $this->get('/routes?q=Real Street')
+        $this->get('/routes?q=marasbaras')
             ->assertOk()
-            ->assertSee('Downtown – Marasbaras')
-            ->assertDontSee('Downtown – Airport');
+            ->assertSee('MULTI-002')
+            ->assertDontSee('JEEP-001');
     }
 
     public function test_route_directory_shows_an_empty_state_for_no_match(): void
@@ -64,7 +64,7 @@ class PublicRouteDirectoryTest extends TestCase
         $this->get('/routes?q=no-such-place')
             ->assertOk()
             ->assertSee('No published route matches that search')
-            ->assertDontSee('Downtown – Marasbaras');
+            ->assertDontSee('JEEP-001');
     }
 
     public function test_route_directory_cards_link_to_working_detail_pages(): void
@@ -101,12 +101,12 @@ class PublicRouteDirectoryTest extends TestCase
 
     public function test_route_detail_shows_stops_schedules_and_fare_reference(): void
     {
-        $this->get('/routes/J01')
+        $this->get('/routes/JEEP-001')
             ->assertOk()
-            ->assertSee('Tacloban City Hall')
-            ->assertSee('Robinsons Place Marasbaras')
-            ->assertSee('Monday to Friday')
-            ->assertSee('5:00 AM – 8:59 AM')
+            ->assertSee('ROBINSON  PLACE - TACLOBAN')
+            ->assertSee('Service window')
+            ->assertSee('Every day')
+            ->assertSee('12:00 AM – 11:59 PM')
             ->assertSee('Fare reference')
             ->assertSee('Base fare')
             ->assertSee('This is the stored reference, not a fare quote.');
@@ -114,16 +114,16 @@ class PublicRouteDirectoryTest extends TestCase
 
     public function test_route_detail_is_case_insensitive_on_the_code(): void
     {
-        $this->get('/routes/j02')->assertOk()->assertSee('Abucay – Sagkahan');
+        $this->get('/routes/jeep-001')->assertOk()->assertSee('ROBINSON  PLACE - TACLOBAN');
     }
 
     public function test_route_detail_renders_the_direction_map_configuration(): void
     {
-        $response = $this->get('/routes/J01')->assertOk();
+        $response = $this->get('/routes/JEEP-001')->assertOk();
 
         $response->assertSee('route-map-config', false);
         $response->assertSee('route-directory-map.js', false);
-        $response->assertSee('var-j01-out-am', false);
+        $response->assertSee('var-jeep001-loop-a520', false);
     }
 
     public function test_route_detail_rejects_unknown_and_unpublished_routes(): void
@@ -138,22 +138,22 @@ class PublicRouteDirectoryTest extends TestCase
         $variants = $provider->variants();
 
         $variants[] = [
-            'id' => 'var-j01-draft-test',
-            'route_id' => 'route-j01',
+            'id' => 'var-jeep001-draft-test',
+            'route_id' => 'route-c193b4a1',
             'direction' => 'outbound',
-            'schedule_id' => 'sched-j01-day',
-            'geometry_id' => 'geom-j01-out',
-            'stops' => ['caibaan', 'city-hall'],
+            'schedule_id' => 'sched-eb389b3b',
+            'geometry_id' => 'geom-jeep001-loop-1c54',
+            'stops' => ['city-hall', 'robinsons-marasbaras'],
             'status' => 'draft',
             'notes' => 'DRAFT-ONLY-NOTE',
         ];
 
         $provider->replace('route_variants', $variants, 'test', '', '');
 
-        $this->get('/routes/J01')
+        $this->get('/routes/JEEP-001')
             ->assertOk()
             ->assertDontSee('DRAFT-ONLY-NOTE')
-            ->assertDontSee('var-j01-draft-test');
+            ->assertDontSee('var-jeep001-draft-test');
     }
 
     public function test_route_directory_does_not_write_transportation_data(): void
@@ -171,7 +171,7 @@ class PublicRouteDirectoryTest extends TestCase
         $before = $hashAll();
 
         $this->get('/routes')->assertOk();
-        $this->get('/routes/J01')->assertOk();
+        $this->get('/routes/JEEP-001')->assertOk();
 
         $this->assertSame($before, $hashAll());
         $this->assertSame([], glob($this->testDataPath.'/backups/*.json') ?: []);

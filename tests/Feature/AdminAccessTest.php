@@ -71,7 +71,7 @@ class AdminAccessTest extends TestCase
             ->assertSessionHasErrors('authorization');
 
         $route = app(TransportationDataProvider::class)->routeById('route-j03');
-        $this->assertSame('draft', $route['status']);
+        $this->assertNotContains($route['status'], ['published', 'verified']);
     }
 
     public function test_publisher_role_can_publish_a_route(): void

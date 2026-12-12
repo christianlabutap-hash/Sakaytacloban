@@ -718,9 +718,27 @@
     border-radius: 8px;
 }
 
+/* Each transfer in a multi-ride journey gets its own colour. */
+.map-marker--transfer-1 { background: #e07b39; color: #ffffff; }
+.map-marker--transfer-2 { background: #eab308; color: #1f2937; }
+.map-marker--transfer-3 { background: #7c4dbe; color: #ffffff; }
+
 .map-marker--origin { background: #15803d; }
 .map-marker--destination { background: #dc2626; }
 .map-marker--current { background: #4A90D9; }
+
+.route-direction {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    color: #ffffff;
+    font-size: 0.6rem;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
 
 .stop-marker {
     width: 10px;

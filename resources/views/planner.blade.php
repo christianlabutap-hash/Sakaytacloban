@@ -99,7 +99,8 @@
                 <p class="field-help" id="endpoint-help">
                     Any point works, not just saved landmarks. The planner finds the jeepney or
                     multicab routes that pass your points, including transfers when one route
-                    cannot make the whole trip.
+                    cannot make the whole trip. Every walking part of a journey is kept to
+                    500 m or less.
                 </p>
 
                 <div class="field-row">

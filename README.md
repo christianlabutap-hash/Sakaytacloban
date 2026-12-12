@@ -154,10 +154,15 @@ Filter by **Jeepneys** or **Multicabs**, then open a route's map editor.
 Landmark Management is the single register for loading and unloading areas; there is no
 separate Points page. The drawn route path is still the reference: the planner projects the
 commuter's points onto each active path and picks a boarding and drop-off position on the
-road. A recorded stop (landmark) near that position is preferred, and a legacy curbside
-record is used for its name when one exists, but neither is required. The walking step shows
-the straight-line distance from the pinned spot to the chosen position and states that it is
-an estimate.
+road. The nearest registered landmark that can be reached within the walking limit is used
+when there is one; otherwise the exact road position is used, and a legacy curbside record
+is used for its name when one exists. Every walk in a journey — start to boarding point,
+between two connecting routes, and drop-off to destination — must be **500 m or less**
+(`sakay.walking.max_metres`). A journey with a longer walk is never shown; the planner
+checks the next-best combination instead. When an OSRM server is configured the distance is
+the measured pedestrian route (`SAKAY_WALK_OSRM_PROFILE`, default `foot`); without one it is
+a conservative estimate (straight line × `SAKAY_WALK_DETOUR_FACTOR`, default 1.35) and the
+instructions say so explicitly.
 
 Route restrictions, schedules and temporary reroutes still apply. Only published routes
 with an active schedule and a drawn path are used, and no stop, route or availability is
@@ -185,8 +190,18 @@ road path of at least two points**. An unmapped or draft variant is never shown.
 
 - Direct journeys are always preferred. If one exists, **only** direct journeys are
   returned: A → B, exactly two markers, no transfer.
-- If not, single-transfer journeys are searched: A → B → C, three markers, transfer only
-  when the middle landmark is a recorded transfer point served by both route ids.
+- If not, connecting routes are searched outward from every route serving the starting
+  point, up to `sakay.planner.max_transfers` (default two, capped at four). A two-route
+  trip has markers A → B → C; a three-route trip adds another transfer and marker. Routes
+  already used are never repeated, and a journey stops as soon as a route reaches the
+  destination.
+- A transfer uses a recorded transfer landmark when both routes serve it. Otherwise the
+  connecting walk must be within the same 500 m limit, so two nearby roads are not joined
+  unless the commuter can actually walk between them. A journey whose walking segment is
+  longer is rejected and another combination is searched.
+- Travel always follows the stored geometry direction. On an open route a point behind
+  the boarding spot is rejected; on a closed loop it is reached by finishing the loop, and
+  the wrapped path, distance and fare are used instead of a geographic shortcut.
 - Variants must be published/verified, inside their schedule window for the current
   **Asia/Manila** time, inside their effective dates, and not blocked by an active
   verified restriction.
@@ -202,8 +217,9 @@ road path of at least two points**. An unmapped or draft variant is never shown.
   configured weekday peak window, and a **road change** message when a verified one-way
   restriction is active on a road used by this trip. Notices are sample advisories, not
   official TOMECO or LTFRB alerts.
-- The map draws each walk as a dashed **straight line** from pin to stop, labelled as an
-  estimate; there is no pedestrian routing behind it, so no walking path is invented.
+- The map draws each walk as a dashed line. When a pedestrian route was measured the line
+  follows that footpath; otherwise it is the direct line between the two points and the
+  tooltip and instructions label it as an estimate. No walking path is invented.
 - After a search the address bar carries the trip: landmark ids, or `origin_lat`/`origin_lng`
   and `destination_lat`/`destination_lng` for pinned ends. Reopening or sharing that URL
   restores the pins and plans the same trip; a landmark-only trip keeps the plain ids.
@@ -226,11 +242,12 @@ road path of at least two points**. An unmapped or draft variant is never shown.
 4. **Pins.** If an end has no landmark, the matcher projects it onto each active route path.
    A nearby recorded stop is preferred, otherwise the road position itself becomes the
    boarding or drop-off point, provided it is inside the configured walk limit.
-5. **Search.** Direct variants whose stop order visits the origin before the destination are
-   built first; only when none exist does the matcher look for a shared recorded transfer
-   point served by both routes. Each leg uses stored geometry
-   (`RouteGeometryService::legGeometry()`), is priced by `FareCalculator::calculate()` and
-   gains its recorded boarding/drop-off points.
+5. **Search.** Direct variants whose direction reaches the destination are built first;
+   only when none exist does the matcher extend the journey through connecting routes. On
+   a loop, a destination behind the boarding point is reached by continuing around the
+   route. Each leg crops the stored geometry (`RouteGeometryService`, including an active
+   reroute), is priced by `FareCalculator::calculate()` from the distance actually ridden,
+   and gains its boarding/drop-off points.
 6. **Finish.** `finalise()` adds step-by-step text (`JourneyInstructionService::build()`),
    leg count and total minutes. `result()` returns the context, up to five journeys, any
    rush-hour/one-way advisories and the sample-data label. Planning writes nothing to `data/`.
@@ -419,7 +436,13 @@ OpenStreetMap roads. They remain **sample data**, not field-verified TOMECO path
 ```dotenv
 OSRM_BASE_URL=
 OSRM_PROFILE=driving
+SAKAY_WALK_OSRM_PROFILE=foot
+SAKAY_WALK_DETOUR_FACTOR=1.35
+SAKAY_MAX_WALK_METRES=500
 ```
+
+With `OSRM_BASE_URL` set, the journey planner also measures walking segments through the
+foot profile instead of estimating them.
 
 ### Importing more landmarks
 
@@ -452,11 +475,12 @@ finds the place, not the curb-side waiting spot, so TOMECO must still field-chec
 - Sample route geometry follows OSM roads after the offline OSRM rebuild, but it is not
   field-verified TOMECO geometry and must be reviewed in the map editor before
   publication. One-way roads can make the return path differ from the outbound path.
-- A pinned spot shows a **straight-line estimate** of the walk to the chosen boarding or
-  drop-off position, not a turn-by-turn walking path. The dashed line on the map is that
-  estimate, not a footpath; the markers and text instructions are the guidance. A pin
-  farther than the configured walk limit from every active route is rejected. Rush-hour
-  windows are sample estimates, not live crowding data.
+- Walking distances are measured on OSRM's foot profile only when a routing server is
+  configured. Without one they are conservative estimates (straight line × detour factor),
+  always labelled as estimates in the instructions, and the dashed map line is the direct
+  line rather than a footpath. Every walking segment must still be within the 500 m limit,
+  and a pin farther than that from every active route is rejected. Rush-hour windows are
+  sample estimates, not live crowding data.
 - Landmark coordinates are sample points snapped to the nearest OSM road for map alignment;
   the exact curb-side waiting position still needs field verification.
 - LTFRB approval is recorded as a flag/reference only. The system does not perform or imply

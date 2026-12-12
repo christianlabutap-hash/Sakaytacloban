@@ -24,6 +24,9 @@ class RouteMatcher
     /** Shortest ride worth offering, so boarding and alighting at one spot is ignored. */
     protected const MIN_RIDE_METRES = 120;
 
+    /** Path ends this close are one continuous loop, not two terminals. */
+    protected const LOOP_CLOSE_METRES = 150;
+
     /** @var array<int, array> */
     protected array $notices = [];
 
@@ -42,6 +45,7 @@ class RouteMatcher
         protected RouteGeometryService $geometry,
         protected FareCalculator $fares,
         protected JourneyInstructionService $instructions,
+        protected WalkingDistanceService $walking,
     ) {}
 
     /**
@@ -117,7 +121,44 @@ class RouteMatcher
         }
 
         usort($journeys, fn (array $a, array $b) => $a['sort_score'] <=> $b['sort_score']);
-        $journeys = array_slice($journeys, 0, self::MAX_RESULTS);
+
+        // Every walk is measured on the pedestrian route before a journey is
+        // shown. A journey with any segment over the walking limit is dropped,
+        // and the next-best combination is checked instead.
+        $visible = [];
+
+        foreach ($journeys as $journey) {
+            if (count($visible) >= self::MAX_RESULTS) {
+                break;
+            }
+
+            $checked = $this->refineWalking($journey, $origin, $destination);
+
+            if ($checked === null) {
+                continue;
+            }
+
+            $visible[] = $checked;
+        }
+
+        if ($visible === []) {
+            $this->notices = $this->mergeNotices(
+                $this->notices,
+                $this->restrictionNoticesForNearbyRoutes($origin, $destination, $now)
+            );
+
+            return $this->result(
+                $context,
+                [],
+                $dataLabel,
+                'A nearby route can carry you, but every option needs more than '
+                    .$this->maxWalkMetres().' m of walking to board it. Pin a spot closer'
+                    .' to a jeepney or multicab stop and try again.'
+            );
+        }
+
+        usort($visible, fn (array $a, array $b) => $a['sort_score'] <=> $b['sort_score']);
+        $journeys = $visible;
 
         $this->notices = $this->mergeNotices(
             $this->notices,
@@ -403,6 +444,7 @@ class RouteMatcher
                 'coordinates' => $coordinates,
                 'cumulative' => $cumulative,
                 'length' => $cumulative[count($cumulative) - 1],
+                'loop' => $this->pathIsLoop($coordinates),
                 'stops' => $stops,
                 'schedule' => $variant['_schedule'] ?? $this->data->scheduleById($variant['schedule_id'] ?? null),
             ];
@@ -462,6 +504,104 @@ class RouteMatcher
         }
 
         return $down > $up;
+    }
+
+    /**
+     * True when the stored path closes on itself, so a vehicle can continue
+     * past the final vertex and start the loop again.
+     *
+     * The threshold is deliberately tight: two terminals a few hundred metres
+     * apart are a there-and-back route, not a loop.
+     */
+    protected function pathIsLoop(array $coordinates): bool
+    {
+        $count = count($coordinates);
+
+        if ($count < 3) {
+            return false;
+        }
+
+        $first = $coordinates[0];
+        $last = $coordinates[$count - 1];
+
+        return $this->distanceMetres(
+            (float) $first[1],
+            (float) $first[0],
+            (float) $last[1],
+            (float) $last[0]
+        ) <= self::LOOP_CLOSE_METRES;
+    }
+
+    /**
+     * Distance travelled from one point on a corridor to another, following
+     * the vehicle's direction.
+     *
+     * Null means the point cannot be reached at all: an open route does not
+     * run backwards. On a closed loop, a point behind the boarding spot is
+     * reached by finishing the loop rather than by taking a geographic
+     * shortcut across it.
+     */
+    protected function rideDistance(array $corridor, float $fromAlong, float $toAlong): ?float
+    {
+        if ($toAlong >= $fromAlong) {
+            return $toAlong - $fromAlong;
+        }
+
+        if (empty($corridor['loop'])) {
+            return null;
+        }
+
+        return ($corridor['length'] - $fromAlong) + $toAlong;
+    }
+
+    /**
+     * Path for one ride, including the wrap past the end of a loop. The drawn
+     * line is always the distance the vehicle actually travels, never a
+     * straight shortcut between the two points.
+     *
+     * @return array<int, array{0: float, 1: float}>
+     */
+    protected function rideGeometry(array $corridor, float $fromAlong, float $toAlong): array
+    {
+        if ($toAlong >= $fromAlong) {
+            return $this->geometryBetween($corridor, $fromAlong, $toAlong);
+        }
+
+        if (empty($corridor['loop'])) {
+            return [];
+        }
+
+        $tail = $this->geometryBetween($corridor, $fromAlong, (float) $corridor['length']);
+        $head = $toAlong > 0 ? $this->geometryBetween($corridor, 0.0, $toAlong) : [];
+
+        return $this->mergePaths($tail, $head);
+    }
+
+    /**
+     * Join two path slices, removing the duplicate point where a loop wraps.
+     *
+     * @param  array<int, array{0: float, 1: float}>  ...$paths
+     * @return array<int, array{0: float, 1: float}>
+     */
+    protected function mergePaths(array ...$paths): array
+    {
+        $merged = [];
+
+        foreach ($paths as $path) {
+            foreach ($path as $point) {
+                $previous = $merged === [] ? null : $merged[count($merged) - 1];
+
+                if ($previous !== null
+                    && abs($previous[0] - $point[0]) < 1e-9
+                    && abs($previous[1] - $point[1]) < 1e-9) {
+                    continue;
+                }
+
+                $merged[] = $point;
+            }
+        }
+
+        return $merged;
     }
 
     /** Running distance in metres along a path, one entry per vertex. */
@@ -621,11 +761,90 @@ class RouteMatcher
     // ---------------------------------------------------------------------
 
     /**
+     * Side of the road a point stands on, relative to the vehicle's travel
+     * direction: "right", "left" or "unknown".
+     *
+     * The route path is the centreline. A point close to it (within the
+     * road-side threshold) could be on either kerb, so no side is claimed; a
+     * point further away is on the left or right of the direction of travel.
+     */
+    protected function roadSide(array $corridor, array $projection): string
+    {
+        if ($projection['metres'] <= $this->roadSideMetres()) {
+            return 'unknown';
+        }
+
+        $index = (int) ($projection['segment'] ?? 0);
+        $coordinates = $corridor['coordinates'];
+
+        if (! isset($coordinates[$index + 1])) {
+            return 'unknown';
+        }
+
+        $from = $coordinates[$index];
+        $to = $coordinates[$index + 1];
+        $lngScale = 111320.0 * cos(deg2rad((float) $projection['lat']));
+        $dx = ((float) $to[0] - (float) $from[0]) * $lngScale;
+        $dy = ((float) $to[1] - (float) $from[1]) * 110540.0;
+        $px = ((float) $projection['from_lng'] - (float) $from[0]) * $lngScale;
+        $py = ((float) $projection['from_lat'] - (float) $from[1]) * 110540.0;
+        $cross = ($dx * $py) - ($dy * $px);
+
+        if (abs($cross) < 1e-9) {
+            return 'unknown';
+        }
+
+        return $cross > 0 ? 'left' : 'right';
+    }
+
+    /** True when the point is on the kerb the vehicle can pick up/drop off at. */
+    protected function onBoardingSide(string $side): bool
+    {
+        if ($side === 'unknown') {
+            return true;
+        }
+
+        return $side === strtolower((string) config('sakay.walking.boarding_side', 'right'));
+    }
+
+    /**
+     * Whether the commuter can reach a point without an unverified road
+     * crossing.
+     *
+     * Traffic keeps right, so a point on the left of the travel direction is
+     * across the road. When pedestrian routing is configured the walk (and any
+     * crossing it uses) is measured later; without it a crossing cannot be
+     * verified, so the point is not offered instead of assuming one exists.
+     */
+    protected function reachableWithoutCrossing(array $corridor, array $projection): bool
+    {
+        return $this->onBoardingSide($this->roadSide($corridor, $projection))
+            || $this->walking->isConfigured();
+    }
+
+    /** Lateral distance in metres at which a kerb is unambiguous. */
+    protected function roadSideMetres(): float
+    {
+        return max(1.0, (float) config('sakay.walking.road_side_metres', 12));
+    }
+
+    /** Projection of a located stop onto its corridor, for side checks. */
+    protected function projectionForStop(array $corridor, array $stop): ?array
+    {
+        return $this->projectOnCorridor($corridor, (float) $stop['lat'], (float) $stop['lng']);
+    }
+
+    /**
      * Where the commuter gets on/off for a projected point.
      *
-     * A recorded stop within the snap distance is used when the route rules
-     * allow that kind of stop. Otherwise the exact point on the road is used,
-     * so any destination along the route remains reachable.
+     * The nearest registered landmark that can be reached within the walking
+     * limit is used when there is one, so boarding and drop-off happen at a
+     * place the commuter can name. Otherwise the exact point on the road is
+     * used, so any destination along the route remains reachable.
+     *
+     * A landmark on the opposite side of the road is only used when a
+     * pedestrian route can prove the crossing; the exact road projection is
+     * likewise never snapped to from the far side of an unverifiable road.
      */
     protected function accessPoint(array $corridor, array $projection, string $kind): ?array
     {
@@ -633,23 +852,35 @@ class RouteMatcher
         $best = null;
 
         foreach ($corridor['stops'] as $stop) {
-            if (abs($stop['along'] - $projection['along']) > $this->stopSnapMetres()) {
-                continue;
-            }
-
-            $walk = (int) round($this->distanceMetres(
+            $walk = $this->walkMetres(
                 $projection['from_lat'],
                 $projection['from_lng'],
                 $stop['lat'],
                 $stop['lng']
-            ));
+            );
 
             if ($walk > $maxWalk) {
                 continue;
             }
 
-            if ($best === null || $walk < $best['walk_metres']) {
+            // A landmark across the road is not reachable unless the crossing
+            // can be measured. Skipping it lets the planner board where the
+            // commuter actually stands (or use the route in the other
+            // direction) instead of crossing an unverified road.
+            $stopProjection = $this->projectionForStop($corridor, $stop);
+
+            if ($stopProjection === null || ! $this->reachableWithoutCrossing($corridor, $stopProjection)) {
+                continue;
+            }
+
+            // Prefer a landmark that is both close to walk to and close to the
+            // point where the route passes the commuter; a stop far along the
+            // road means walking past the vehicle rather than boarding it.
+            $score = $walk + (abs($stop['along'] - $projection['along']) * 0.25);
+
+            if ($best === null || $score < $best['score']) {
                 $best = [
+                    'score' => $score,
                     'stop_id' => $stop['id'],
                     'name' => $stop['name'],
                     'lat' => $stop['lat'],
@@ -662,10 +893,21 @@ class RouteMatcher
         }
 
         if ($best !== null) {
+            unset($best['score']);
+
             return $best;
         }
 
-        if ($projection['metres'] > $maxWalk) {
+        // No recorded landmark within reach: the commuter boards where the
+        // route passes them, but only if that is not the far side of a road
+        // whose crossing cannot be verified.
+        if (! $this->reachableWithoutCrossing($corridor, $projection)) {
+            return null;
+        }
+
+        $walk = $this->walking->estimatedMetres($projection['metres']);
+
+        if ($walk > $maxWalk) {
             return null;
         }
 
@@ -675,7 +917,7 @@ class RouteMatcher
             'lat' => $projection['lat'],
             'lng' => $projection['lng'],
             'along' => $projection['along'],
-            'walk_metres' => (int) round($projection['metres']),
+            'walk_metres' => $walk,
             'curbside' => null,
         ];
     }
@@ -735,9 +977,20 @@ class RouteMatcher
                 continue;
             }
 
-            // Travel happens along the stored direction, so alighting must be
-            // further along the path than boarding.
-            if ($to['along'] - $from['along'] < self::MIN_RIDE_METRES) {
+            // Both ends must be on the side where this direction can actually
+            // pick up and drop off. Otherwise the commuter would be snapped
+            // across the road to a vehicle they cannot reach.
+            if (! $this->reachableWithoutCrossing($corridor, $from)
+                || ! $this->reachableWithoutCrossing($corridor, $to)) {
+                continue;
+            }
+
+            // Travel happens along the stored direction. A point behind the
+            // boarding spot is still reachable on a loop, but only the long
+            // way round; on an open route it is the wrong direction.
+            $ride = $this->rideDistance($corridor, $from['along'], $to['along']);
+
+            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
                 continue;
             }
 
@@ -748,7 +1001,9 @@ class RouteMatcher
                 continue;
             }
 
-            if ($alight['along'] - $board['along'] < self::MIN_RIDE_METRES) {
+            $ride = $this->rideDistance($corridor, $board['along'], $alight['along']);
+
+            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
                 continue;
             }
 
@@ -786,6 +1041,10 @@ class RouteMatcher
             $from = $this->projectOnCorridor($corridor, $origin['lat'], $origin['lng']);
 
             if ($from === null || $from['metres'] > $this->maxWalkMetres()) {
+                continue;
+            }
+
+            if (! $this->reachableWithoutCrossing($corridor, $from)) {
                 continue;
             }
 
@@ -834,10 +1093,15 @@ class RouteMatcher
     ): void {
         $to = $this->projectOnCorridor($corridor, $destination['lat'], $destination['lng']);
 
-        if ($to !== null && $to['metres'] <= $this->maxWalkMetres()) {
+        if ($to !== null
+            && $to['metres'] <= $this->maxWalkMetres()
+            && $this->reachableWithoutCrossing($corridor, $to)) {
             $alight = $this->accessPoint($corridor, $to, 'unloading');
+            $ride = $alight === null
+                ? null
+                : $this->rideDistance($corridor, $board['along'], $alight['along']);
 
-            if ($alight !== null && $alight['along'] - $board['along'] >= self::MIN_RIDE_METRES) {
+            if ($alight !== null && $ride !== null && $ride >= self::MIN_RIDE_METRES) {
                 $legs[] = $this->buildLeg($corridor, $board, $alight, $now, $category);
                 $journey = $this->assembleJourney($legs, $transfers, $origin, $destination);
                 $key = $this->journeyKey($journey);
@@ -865,7 +1129,7 @@ class RouteMatcher
                 continue;
             }
 
-            $connection = $this->closestApproach($corridor, $board['along'] + self::MIN_RIDE_METRES, $next);
+            $connection = $this->closestApproach($corridor, $board['along'], $next);
 
             if ($connection === null) {
                 continue;
@@ -877,7 +1141,9 @@ class RouteMatcher
                 continue;
             }
 
-            if ($transfer['a_point']['along'] - $board['along'] < self::MIN_RIDE_METRES) {
+            $ride = $this->rideDistance($corridor, $board['along'], $transfer['a_point']['along']);
+
+            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
                 continue;
             }
 
@@ -902,17 +1168,21 @@ class RouteMatcher
     }
 
     /**
-     * Find where two corridors come closest, respecting that the first route
-     * must have travelled forward from the boarding point.
+     * Find where two corridors come closest, respecting the first route's
+     * direction from the boarding point.
+     *
+     * On a loop, points behind the boarding spot are reachable by finishing
+     * the loop, but that detour is scored so a nearby forward transfer is
+     * preferred when one exists.
      *
      * A coarse geographic grid keeps the comparison cheap even with several
      * hundred path points per route.
      *
      * @return array{a: array{lat: float, lng: float, along: float}, b: array{lat: float, lng: float, along: float}}|null
      */
-    protected function closestApproach(array $from, float $fromAlong, array $to): ?array
+    protected function closestApproach(array $from, float $boardAlong, array $to): ?array
     {
-        $fromPoints = $this->pointsAfter($from, $fromAlong);
+        $fromPoints = $this->reachablePoints($from, $boardAlong);
         $toPoints = $this->pathPoints($to);
 
         if ($fromPoints === [] || $toPoints === []) {
@@ -930,6 +1200,12 @@ class RouteMatcher
         $limit = $this->transferWalkMetres();
 
         foreach ($fromPoints as $point) {
+            $ride = $this->rideDistance($from, $boardAlong, $point['along']);
+
+            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
+                continue;
+            }
+
             $latCell = (int) floor($point['lat'] / $cell);
             $lngCell = (int) floor($point['lng'] / $cell);
 
@@ -938,14 +1214,30 @@ class RouteMatcher
                     $bucket = $grid[($latCell + $latOffset).':'.($lngCell + $lngOffset)] ?? [];
 
                     foreach ($bucket as $candidate) {
-                        $metres = $this->distanceMetres($point['lat'], $point['lng'], $candidate['lat'], $candidate['lng']);
+                        // Walking, not straight-line distance, decides whether a
+                        // connection is allowed: the 500 m rule is about the
+                        // walk the commuter actually makes.
+                        $walk = $this->walking->estimatedMetres(
+                            $this->distanceMetres($point['lat'], $point['lng'], $candidate['lat'], $candidate['lng'])
+                        );
 
-                        if ($best !== null && $metres >= $best['metres']) {
+                        if ($walk > $limit) {
+                            continue;
+                        }
+
+                        // Walking is the hard part of a transfer. A short ride
+                        // penalty stops a full loop being chosen over a nearby
+                        // forward transfer simply because it is geographically
+                        // a few metres closer.
+                        $score = $walk + ($ride * 0.05);
+
+                        if ($best !== null && $score >= $best['score']) {
                             continue;
                         }
 
                         $best = [
-                            'metres' => $metres,
+                            'score' => $score,
+                            'metres' => $walk,
                             'a' => ['lat' => $point['lat'], 'lng' => $point['lng'], 'along' => $point['along']],
                             'b' => ['lat' => $candidate['lat'], 'lng' => $candidate['lng'], 'along' => $candidate['along']],
                         ];
@@ -959,6 +1251,29 @@ class RouteMatcher
         }
 
         return ['a' => $best['a'], 'b' => $best['b']];
+    }
+
+    /**
+     * Path vertices reachable after boarding, including the start of a loop
+     * after its final vertex.
+     *
+     * @return array<int, array{lat: float, lng: float, along: float}>
+     */
+    protected function reachablePoints(array $corridor, float $boardAlong): array
+    {
+        $points = $this->pointsAfter($corridor, $boardAlong);
+
+        if (empty($corridor['loop'])) {
+            return $points;
+        }
+
+        foreach ($this->pathPoints($corridor) as $point) {
+            if ($point['along'] < $boardAlong) {
+                $points[] = $point;
+            }
+        }
+
+        return $points;
     }
 
     /** Grid key for a coordinate. */
@@ -1071,11 +1386,19 @@ class RouteMatcher
                 return null;
             }
 
-            if ($fromStop['along'] < $fromPosition['along'] - $this->stopSnapMetres()) {
+            // On an open route a stop behind the boarding point is the wrong
+            // direction; on a loop it is simply reached the long way round.
+            if ($this->rideDistance($from, $fromPosition['along'], $fromStop['along']) === null) {
                 return null;
             }
 
-            $walk = (int) round($this->distanceMetres($fromStop['lat'], $fromStop['lng'], $toStop['lat'], $toStop['lng']));
+            $walk = $this->walkMetres($fromStop['lat'], $fromStop['lng'], $toStop['lat'], $toStop['lng']);
+
+            // A shared landmark is a zero-metre transfer; two nearby landmarks
+            // are only usable when the whole walk between them is short enough.
+            if ($walk > $maxWalk) {
+                return null;
+            }
 
             $aPoint = $this->pointAtStop($from, $fromStop, 'unloading', $walk);
             $bPoint = $this->pointAtStop($to, $toStop, 'loading', $walk);
@@ -1089,7 +1412,7 @@ class RouteMatcher
 
         $aPoint = $this->transferAccess($from, $fromPosition, 'unloading');
         $bPoint = $this->transferAccess($to, $toPosition, 'loading');
-        $walk = (int) round($this->distanceMetres($aPoint['lat'], $aPoint['lng'], $bPoint['lat'], $bPoint['lng']));
+        $walk = $this->walkMetres($aPoint['lat'], $aPoint['lng'], $bPoint['lat'], $bPoint['lng']);
 
         if ($walk > $maxWalk) {
             return null;
@@ -1228,7 +1551,8 @@ class RouteMatcher
     {
         $variant = $corridor['variant'];
         $route = $corridor['route'];
-        $distance = max(0.0, ($alight['along'] - $board['along']) / 1000);
+        $rideMetres = $this->rideDistance($corridor, $board['along'], $alight['along']) ?? 0.0;
+        $distance = max(0.0, $rideMetres / 1000);
 
         $fare = $this->fares->calculate(
             $route['fare_reference'] ?? null,
@@ -1238,9 +1562,13 @@ class RouteMatcher
         );
 
         $stopsBetween = 0;
+        $wraps = $alight['along'] < $board['along'];
 
         foreach ($corridor['stops'] as $stop) {
-            if ($stop['along'] > $board['along'] && $stop['along'] <= $alight['along']) {
+            $afterBoard = $stop['along'] > $board['along'];
+            $beforeAlight = $stop['along'] <= $alight['along'];
+
+            if ($wraps ? ($afterBoard || $beforeAlight) : ($afterBoard && $beforeAlight)) {
                 $stopsBetween++;
             }
         }
@@ -1278,7 +1606,7 @@ class RouteMatcher
             'estimated_minutes' => max(3, (int) round(($distance / 18) * 60) + 4),
             'geometry' => [
                 'type' => 'LineString',
-                'coordinates' => $this->geometryBetween($corridor, $board['along'], $alight['along']),
+                'coordinates' => $this->rideGeometry($corridor, $board['along'], $alight['along']),
             ],
             'geometry_warning' => null,
             'reroute' => $reroute ? [
@@ -1334,6 +1662,8 @@ class RouteMatcher
                 'kind' => 'origin',
                 'label' => 'Walk to '.($firstLeg['board']['landmark']['name'] ?? 'your boarding point'),
                 'metres' => $originWalk,
+                'measured' => false,
+                'path' => null,
                 'from' => ['lat' => $origin['lat'], 'lng' => $origin['lng']],
                 'to' => ['lat' => $firstLeg['board']['landmark']['lat'], 'lng' => $firstLeg['board']['landmark']['lng']],
             ];
@@ -1348,6 +1678,8 @@ class RouteMatcher
                 'kind' => 'transfer',
                 'label' => 'Walk between routes at '.($transfer['landmark']['name'] ?? 'the transfer point'),
                 'metres' => (int) $transfer['walk_metres'],
+                'measured' => false,
+                'path' => null,
                 'from' => $transfer['from'],
                 'to' => $transfer['to'],
             ];
@@ -1360,6 +1692,8 @@ class RouteMatcher
                 'kind' => 'destination',
                 'label' => 'Walk to your destination',
                 'metres' => $destinationWalk,
+                'measured' => false,
+                'path' => null,
                 'from' => ['lat' => $lastLeg['alight']['landmark']['lat'], 'lng' => $lastLeg['alight']['landmark']['lng']],
                 'to' => ['lat' => $destination['lat'], 'lng' => $destination['lng']],
             ];
@@ -1400,6 +1734,11 @@ class RouteMatcher
         }
 
         $walkMetres = array_sum(array_map(fn (array $walk) => (int) $walk['metres'], $walkLegs));
+        $fare = $this->fares->total(array_map(fn (array $leg) => $leg['fare'], $legs));
+        $routeCodes = array_values(array_filter(array_map(
+            fn (array $leg) => $leg['route']['code'] ?? null,
+            $legs
+        )));
 
         return [
             'id' => 'journey-'.md5($this->journeyKeySeed($legs, $transfers)),
@@ -1412,13 +1751,133 @@ class RouteMatcher
             'walk_metres' => $walkMetres,
             'transport_km' => round($transportKm, 2),
             'markers' => $markers,
-            'fare' => $this->fares->total(array_map(fn (array $leg) => $leg['fare'], $legs)),
+            'fare' => $fare,
+            'walk_measured' => false,
+            'walk_limit_metres' => $this->maxWalkMetres(),
+            'totals' => [
+                'fare' => (float) ($fare['amount'] ?? 0),
+                'walk_metres' => $walkMetres,
+                'walk_limit_metres' => $this->maxWalkMetres(),
+                'transport_km' => round($transportKm, 2),
+                'transfers' => count($transfers),
+                'routes' => $routeCodes,
+            ],
             // Walking is expensive: one metre on foot counts for about three
             // metres in a vehicle, so a slightly longer ride that boards at the
             // kerb beats a shorter ride with a long walk to reach it.
             'sort_score' => ($transportKm * 1000) + ($walkMetres * 3) + (count($legs) - 1) * 300,
             'is_sample' => (bool) array_filter($legs, fn (array $leg) => (bool) ($leg['is_sample'] ?? false)),
         ];
+    }
+
+    /**
+     * Measure every walking segment of a journey and enforce the walking limit.
+     *
+     * The search uses conservative estimates; this pass resolves the real
+     * pedestrian route for the origin walk, each transfer walk and the final
+     * walk, updates the endpoints and walk legs, and returns null when any
+     * segment is longer than the limit. A rejected journey is replaced by the
+     * next-best combination rather than shown with a long walk.
+     */
+    protected function refineWalking(array $journey, array $origin, array $destination): ?array
+    {
+        $limit = $this->maxWalkMetres();
+        $legs = $journey['legs'];
+        $transfers = $journey['transfers'];
+        $walkLegs = [];
+        $total = 0;
+        $allMeasured = true;
+
+        $addWalk = function (string $kind, string $label, array $from, array $to) use (&$walkLegs, &$total, &$allMeasured, $limit): ?array {
+            $walk = $this->walking->estimate($from['lat'], $from['lng'], $to['lat'], $to['lng']);
+
+            if ($walk['metres'] > $limit) {
+                return null;
+            }
+
+            $total += $walk['metres'];
+            $allMeasured = $allMeasured && $walk['measured'];
+
+            if ($walk['metres'] > 15) {
+                $walkLegs[] = [
+                    'kind' => $kind,
+                    'label' => $label,
+                    'metres' => $walk['metres'],
+                    'measured' => $walk['measured'],
+                    'path' => $walk['path'],
+                    'from' => ['lat' => $from['lat'], 'lng' => $from['lng']],
+                    'to' => ['lat' => $to['lat'], 'lng' => $to['lng']],
+                ];
+            }
+
+            return $walk;
+        };
+
+        $board = $legs[0]['board'];
+        $originWalk = $addWalk(
+            'origin',
+            'Walk to '.($board['landmark']['name'] ?? 'your boarding point'),
+            ['lat' => $origin['lat'], 'lng' => $origin['lng']],
+            $board['landmark']
+        );
+
+        if ($originWalk === null) {
+            return null;
+        }
+
+        $legs[0]['board']['walk_metres'] = $originWalk['metres'];
+        $legs[0]['board']['walk_measured'] = $originWalk['measured'];
+
+        foreach ($transfers as $index => $transfer) {
+            $from = $legs[$index]['alight']['landmark'];
+            $to = $legs[$index + 1]['board']['landmark'];
+            $walk = $addWalk(
+                'transfer',
+                'Walk between routes at '.($transfer['landmark']['name'] ?? 'the transfer point'),
+                $from,
+                $to
+            );
+
+            if ($walk === null) {
+                return null;
+            }
+
+            $transfers[$index]['walk_metres'] = $walk['metres'];
+            $transfers[$index]['walk_measured'] = $walk['measured'];
+            $transfers[$index]['walk_path'] = $walk['path'];
+            $transfers[$index]['from'] = ['lat' => $from['lat'], 'lng' => $from['lng']];
+            $transfers[$index]['to'] = ['lat' => $to['lat'], 'lng' => $to['lng']];
+        }
+
+        $last = count($legs) - 1;
+        $alight = $legs[$last]['alight'];
+        $destinationWalk = $addWalk(
+            'destination',
+            'Walk to your destination',
+            $alight['landmark'],
+            ['lat' => $destination['lat'], 'lng' => $destination['lng']]
+        );
+
+        if ($destinationWalk === null) {
+            return null;
+        }
+
+        $legs[$last]['alight']['walk_metres'] = $destinationWalk['metres'];
+        $legs[$last]['alight']['walk_measured'] = $destinationWalk['measured'];
+
+        $journey['legs'] = $legs;
+        $journey['transfers'] = $transfers;
+        $journey['transfer'] = $transfers[0] ?? null;
+        $journey['walk_legs'] = $walkLegs;
+        $journey['walk_metres'] = $total;
+        $journey['walk_measured'] = $allMeasured;
+        $journey['walk_limit_metres'] = $limit;
+        $journey['totals']['fare'] = (float) ($journey['fare']['amount'] ?? 0);
+        $journey['totals']['walk_metres'] = $total;
+        $journey['totals']['walk_limit_metres'] = $limit;
+        $journey['sort_score'] = ($journey['transport_km'] * 1000) + ($total * 3) + (count($legs) - 1) * 300;
+
+        return $journey;
     }
 
     /** Marker letters A, B, C… (never more than a few transfers). */
@@ -1451,6 +1910,7 @@ class RouteMatcher
             'stop_lat' => $landmark['lat'] ?? null,
             'stop_lng' => $landmark['lng'] ?? null,
             'walk_metres' => (int) ($endpoint['walk_metres'] ?? 0),
+            'walk_measured' => (bool) ($endpoint['walk_measured'] ?? false),
             'lat' => $place['lat'],
             'lng' => $place['lng'],
             'route_id' => $routeId,
@@ -1582,6 +2042,17 @@ class RouteMatcher
             return 'No available route passes near your pinned starting point. Try pinning a spot closer to a road that a jeepney or multicab route follows.';
         }
 
+        // Routes reach both ends, so the missing piece is a connection: either
+        // no route continues in the right direction, or every transfer would
+        // need more walking than the limit allows.
+        if ($originGap !== null && $destinationGap !== null
+            && $originGap <= $this->maxWalkMetres()
+            && $destinationGap <= $this->maxWalkMetres()) {
+            return 'Routes pass near both ends of this trip, but no combination connects them '
+                .'while keeping every walk under '.$this->maxWalkMetres().' m. Try a starting point'
+                .' or destination closer to a shared stop, or a different route.';
+        }
+
         return 'No available jeepney or multicab combination can serve this journey right now. Try a nearby starting point or destination, or check again when more routes are in service.';
     }
 
@@ -1683,6 +2154,49 @@ class RouteMatcher
             if (($from !== null && $from['metres'] <= $this->maxWalkMetres())
                 || ($to !== null && $to['metres'] <= $this->maxWalkMetres())) {
                 $routeIds[(string) ($corridor['route']['id'] ?? '')] = true;
+            }
+        }
+
+        // A blocked variant is absent from the active corridors, so it would
+        // never produce a notice. Check its stored path directly: the commuter
+        // still needs to know why the usual vehicle is missing from the road.
+        foreach ($this->data->restrictions() as $restriction) {
+            if (! $this->schedule->restrictionIsActive($restriction, $now)) {
+                continue;
+            }
+
+            foreach ((array) ($restriction['prohibited_variant_ids'] ?? []) as $variantId) {
+                $variant = $this->data->variantById((string) $variantId);
+
+                if ($variant === null) {
+                    continue;
+                }
+
+                $route = $this->data->routeById($variant['route_id'] ?? null);
+
+                if (! is_array($route)
+                    || ! $this->schedule->areCommutersAllowedToSee($route['status'] ?? null)) {
+                    continue;
+                }
+
+                $coordinates = $this->geometry->coordinates(
+                    $this->schedule->effectiveGeometryId($variant, $now)
+                );
+
+                if (count($coordinates) < 2) {
+                    continue;
+                }
+
+                $cumulative = $this->cumulativeMetres($coordinates);
+
+                foreach ([$origin, $destination] as $place) {
+                    $projection = $this->projectOnPath($coordinates, $cumulative, $place['lat'], $place['lng']);
+
+                    if ($projection !== null && $projection['metres'] <= $this->maxWalkMetres()) {
+                        $routeIds[(string) ($route['id'] ?? '')] = true;
+                        break;
+                    }
+                }
             }
         }
 
@@ -1830,16 +2344,43 @@ class RouteMatcher
     // Small helpers
     // ---------------------------------------------------------------------
 
-    /** Average walking distance a commuter accepts to reach a route. */
+    /**
+     * Longest walk allowed for any walking segment (start, transfer, finish).
+     *
+     * One limit is used everywhere: the 500 m rule applies to every walk in a
+     * journey, so a route is never recommended because the total walk happens
+     * to look short while one segment is long.
+     */
     protected function maxWalkMetres(): int
     {
-        return max(50, (int) config('sakay.planner.max_walk_metres', 1500));
+        return min(
+            $this->walking->limit(),
+            max(50, (int) config('sakay.planner.max_walk_metres', 500))
+        );
     }
 
     /** Walking distance allowed between two connecting routes. */
     protected function transferWalkMetres(): int
     {
-        return max(50, (int) config('sakay.planner.transfer_walk_metres', 400));
+        return min(
+            $this->maxWalkMetres(),
+            max(50, (int) config('sakay.planner.transfer_walk_metres', 500))
+        );
+    }
+
+    /**
+     * Walking distance used while searching, in metres.
+     *
+     * The search evaluates hundreds of candidate connections, so it uses the
+     * conservative estimate (straight line times the detour factor) and never
+     * calls a routing server. Journeys that survive are re-measured on the real
+     * footpath before they are shown.
+     */
+    protected function walkMetres(float $fromLat, float $fromLng, float $toLat, float $toLng): int
+    {
+        return $this->walking->estimatedMetres(
+            $this->distanceMetres($fromLat, $fromLng, $toLat, $toLng)
+        );
     }
 
     /** How close a projected point must be to a recorded stop to use it. */
@@ -1851,7 +2392,7 @@ class RouteMatcher
     /** Maximum number of transfers to search for. */
     protected function maxTransfers(): int
     {
-        return min(3, max(0, (int) config('sakay.planner.max_transfers', 2)));
+        return min(4, max(0, (int) config('sakay.planner.max_transfers', 2)));
     }
 
     /** True when the value looks like a map pin with numeric lat/lng. */

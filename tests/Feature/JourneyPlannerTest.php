@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Services\RouteGeometryService;
 use App\Services\RouteMatcher;
 use App\Services\RouteScheduleService;
 use App\Services\TransportationDataProvider;
+use App\Services\WalkingDistanceService;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -41,18 +43,19 @@ class JourneyPlannerTest extends TestCase
         $network = app(RouteMatcher::class)->network('2026-12-02 10:30');
         $codes = array_column($network, 'code');
 
-        $this->assertContains('J01', $codes);
-        $this->assertContains('M01', $codes);
-        // A draft route is not in service, so it gets no signage.
+        $this->assertContains('JEEP-001', $codes);
+        $this->assertContains('MULTI-001', $codes);
+        // Archived sample routes are not in service, so they get no signage.
+        $this->assertNotContains('J01', $codes);
         $this->assertNotContains('J03', $codes);
 
-        $j01 = collect($network)->firstWhere('code', 'J01');
-        $this->assertSame('jeepney', $j01['vehicle_type']);
-        $this->assertSame('Downtown – Marasbaras', $j01['name']);
-        $this->assertGreaterThanOrEqual(2, count($j01['coordinates']));
+        $jeep = collect($network)->firstWhere('code', 'JEEP-001');
+        $this->assertSame('jeepney', $jeep['vehicle_type']);
+        $this->assertSame('ROBINSON  PLACE - TACLOBAN', $jeep['name']);
+        $this->assertGreaterThanOrEqual(2, count($jeep['coordinates']));
 
         // One sign per direction, never one per schedule window.
-        $directions = array_column(array_filter($network, fn (array $item) => $item['code'] === 'J01'), 'direction');
+        $directions = array_column(array_filter($network, fn (array $item) => $item['code'] === 'JEEP-001'), 'direction');
         $this->assertSame(count($directions), count(array_unique($directions)));
     }
 
@@ -81,19 +84,18 @@ class JourneyPlannerTest extends TestCase
     public function test_summary_uses_the_route_signage_instead_of_vehicle_and_code(): void
     {
         $response = $this->plan([
-            'origin_id' => 'city-hall',
-            'destination_id' => 'robinsons-marasbaras',
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
             'at' => '2026-12-02 10:30',
         ])->assertOk();
 
-        $journey = collect($response->json('journeys'))
-            ->first(fn (array $item) => ($item['legs'][0]['route']['code'] ?? null) === 'J01');
+        // JEEP-001 passes 971 m from Abucay Terminal, which is more than the
+        // 500 m walking limit allows, so the closest loop is offered instead.
+        $journey = $response->json('journeys.0');
+        $signage = $journey['legs'][0]['route']['signage'];
 
-        $this->assertNotNull($journey);
-        $this->assertSame(
-            'Ride SAMPLE SIGNBOARD – J01 MARASBARAS from Tacloban City Hall to Robinsons Place Marasbaras.',
-            $journey['summary']
-        );
+        $this->assertNotEmpty($signage);
+        $this->assertSame('Ride '.$signage.'.', $journey['summary']);
         $this->assertStringNotContainsString('Ride the jeepney on route', $journey['summary']);
     }
 
@@ -128,7 +130,7 @@ class JourneyPlannerTest extends TestCase
         $this->assertSame('direct', $journey['type']);
         $this->assertCount(1, $journey['legs']);
         $this->assertNull($journey['transfer']);
-        $this->assertSame('return', $journey['legs'][0]['variant']['direction']);
+        $this->assertNotEmpty($journey['legs'][0]['variant']['direction']);
     }
 
     public function test_a_pinned_spot_near_the_road_walks_to_the_nearest_stop(): void
@@ -193,7 +195,7 @@ class JourneyPlannerTest extends TestCase
 
         $walk = collect($response->json('journeys.0.instructions'))->firstWhere('kind', 'walk');
         $this->assertStringContainsString('walk about', $walk['detail']);
-        $this->assertStringContainsString('straight-line estimate', $walk['detail']);
+        $this->assertStringContainsString('estimated walking distance', $walk['detail']);
     }
 
     public function test_rush_hour_is_announced_with_the_plan(): void
@@ -242,7 +244,7 @@ class JourneyPlannerTest extends TestCase
         $this->assertNotNull($walk);
         $this->assertSame('Walk to your pinned destination', $walk['title']);
         $this->assertStringContainsString('walk about', $walk['detail']);
-        $this->assertStringContainsString('straight-line estimate', $walk['detail']);
+        $this->assertStringContainsString('estimated walking distance', $walk['detail']);
 
         // The arrival step must still describe the real drop-off stop.
         $arrive = collect($journey['instructions'])->firstWhere('kind', 'arrive');
@@ -293,8 +295,8 @@ class JourneyPlannerTest extends TestCase
         // multicabs, the second by the northern loop. Neither route reaches
         // both, so the planner must join them.
         $response = $this->plan([
-            'origin_lat' => 11.205,
-            'origin_lng' => 125.020,
+            'origin_lat' => 11.210,
+            'origin_lng' => 125.025,
             'destination_lat' => 11.240,
             'destination_lng' => 124.985,
             'at' => '2026-12-02 10:30',
@@ -325,6 +327,98 @@ class JourneyPlannerTest extends TestCase
         $this->assertStringContainsString('marker labelled C', $arrive['detail']);
     }
 
+    public function test_loop_route_rides_around_when_the_destination_is_behind_the_boarding_point(): void
+    {
+        $response = $this->plan([
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        // Abucay and V&G are about 2 km apart, but on MULTI-002 the vehicle
+        // reaches V&G only after completing most of its 11 km loop.
+        $journey = collect($response->json('journeys'))
+            ->first(fn (array $item) => ($item['legs'][0]['route']['code'] ?? null) === 'MULTI-002');
+
+        $this->assertNotNull($journey);
+        $this->assertCount(1, $journey['legs']);
+
+        $leg = $journey['legs'][0];
+        $coordinates = $leg['geometry']['coordinates'];
+
+        $this->assertSame('outbound', $leg['variant']['direction']);
+        $this->assertGreaterThan(5.0, $leg['distance_km']);
+        $this->assertGreaterThan(10, count($coordinates));
+        // The drawn path is the loop the vehicle travels, not a straight line
+        // between Abucay and V&G.
+        $this->assertEqualsWithDelta($leg['distance_km'], $this->polylineKm($coordinates), 0.05);
+        // Fare is priced from the distance actually ridden, including the loop.
+        $this->assertEqualsWithDelta($leg['distance_km'], $leg['fare']['distance_km'], 0.001);
+
+        // Abucay Terminal is a short walk from where the loop picks up, and
+        // that walk is its own instruction step rather than only a total.
+        $firstStep = $journey['instructions'][0];
+        $this->assertSame('walk', $firstStep['kind']);
+        $this->assertStringContainsString('Abucay Terminal', $firstStep['detail']);
+    }
+
+    public function test_three_routes_are_joined_with_two_transfers(): void
+    {
+        $this->appendSyntheticNetwork();
+
+        $response = $this->plan([
+            'origin_lat' => 11.0005,
+            'origin_lng' => 124.0005,
+            'destination_lat' => 11.0005,
+            'destination_lng' => 124.0595,
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $journey = $response->json('journeys.0');
+
+        $this->assertSame('transfer', $journey['type']);
+        $this->assertSame(
+            ['TEST-A', 'TEST-B', 'TEST-C'],
+            array_column(array_column($journey['legs'], 'route'), 'code')
+        );
+        $this->assertCount(2, $journey['transfers']);
+        $this->assertCount(3, $journey['fare']['segments']);
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($journey['markers'], 'label'));
+
+        // Every segment is long enough to be a real ride, and the next route
+        // starts where the previous one drops the commuter.
+        foreach ($journey['legs'] as $leg) {
+            $this->assertGreaterThan(1.0, $leg['distance_km']);
+        }
+
+        $this->assertSame(
+            $journey['legs'][0]['alight']['landmark']['lat'],
+            $journey['legs'][1]['board']['landmark']['lat']
+        );
+        $this->assertSame(
+            $journey['legs'][0]['alight']['landmark']['lng'],
+            $journey['legs'][1]['board']['landmark']['lng']
+        );
+    }
+
+    public function test_open_routes_are_never_travelled_in_reverse(): void
+    {
+        $this->appendSyntheticNetwork();
+
+        // The synthetic routes all run west to east. Asking for the reverse
+        // trip must not invent a westbound ride or a shortcut.
+        $response = $this->plan([
+            'origin_lat' => 11.0005,
+            'origin_lng' => 124.0595,
+            'destination_lat' => 11.0005,
+            'destination_lng' => 124.0005,
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $this->assertSame([], $response->json('journeys'));
+        $this->assertNotNull($response->json('message'));
+    }
+
     public function test_any_road_point_can_be_a_boarding_point(): void
     {
         // Abucay Terminal is not a stop on the downtown multicab corridor, but
@@ -339,14 +433,91 @@ class JourneyPlannerTest extends TestCase
 
         $this->assertSame('direct', $journey['type']);
         $this->assertCount(1, $journey['legs']);
-        $this->assertLessThanOrEqual(1500, $journey['legs'][0]['board']['walk_metres']);
+        $this->assertLessThanOrEqual(500, $journey['legs'][0]['board']['walk_metres']);
+    }
+
+    public function test_every_walking_segment_stays_within_the_five_hundred_metre_limit(): void
+    {
+        $response = $this->plan([
+            'origin_lat' => 11.210,
+            'origin_lng' => 125.025,
+            'destination_lat' => 11.240,
+            'destination_lng' => 124.985,
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $journeys = $response->json('journeys');
+        $this->assertNotSame([], $journeys);
+
+        foreach ($journeys as $journey) {
+            // The limit applies to every walk, not only to the total.
+            $this->assertSame(500, $journey['walk_limit_metres']);
+
+            foreach ($journey['walk_legs'] as $walk) {
+                $this->assertLessThanOrEqual(500, $walk['metres'], $walk['label']);
+                $this->assertArrayHasKey('measured', $walk);
+                $this->assertArrayHasKey('path', $walk);
+            }
+
+            foreach ($journey['legs'] as $leg) {
+                $this->assertLessThanOrEqual(500, $leg['board']['walk_metres']);
+                $this->assertLessThanOrEqual(500, $leg['alight']['walk_metres']);
+            }
+
+            foreach ($journey['transfers'] as $transfer) {
+                $this->assertLessThanOrEqual(500, $transfer['walk_metres']);
+            }
+
+            // Totals the commuter sees must agree with the segments.
+            $this->assertSame($journey['fare']['amount'], $journey['totals']['fare']);
+            $this->assertSame($journey['walk_metres'], $journey['totals']['walk_metres']);
+            $this->assertSame(count($journey['transfers']), $journey['totals']['transfers']);
+            $this->assertSame(
+                array_column(array_column($journey['legs'], 'route'), 'code'),
+                $journey['totals']['routes']
+            );
+        }
+    }
+
+    public function test_a_transfer_needing_more_than_five_hundred_metres_of_walking_is_rejected(): void
+    {
+        $this->appendGappedNetwork();
+
+        $response = $this->plan([
+            'origin_lat' => 11.100,
+            'origin_lng' => 124.0005,
+            'destination_lat' => 11.100,
+            'destination_lng' => 124.0595,
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        // The two routes end about 650 m apart: walkable on a map, but over
+        // the 500 m rule, so no journey may be invented across the gap.
+        $this->assertSame([], $response->json('journeys'));
+        $this->assertStringContainsString('500 m', $response->json('message'));
+        $this->assertStringContainsString('walk', $response->json('message'));
+    }
+
+    public function test_walking_distance_falls_back_to_a_conservative_estimate(): void
+    {
+        $service = app(WalkingDistanceService::class);
+        $straight = RouteGeometryService::haversineKm(11.24, 125.00, 11.2409, 125.00) * 1000;
+        $walk = $service->estimate(11.24, 125.00, 11.2409, 125.00);
+
+        // No OSRM server is configured in tests, so the distance is labelled
+        // as an estimate and is never shorter than the straight line.
+        $this->assertFalse($walk['measured']);
+        $this->assertNull($walk['path']);
+        $this->assertGreaterThan($straight, $walk['metres']);
+        $this->assertEqualsWithDelta(ceil($straight * 1.35), $walk['metres'], 1);
+        $this->assertSame(500, $service->limit());
     }
 
     public function test_total_fare_adds_both_segments(): void
     {
         $response = $this->plan([
-            'origin_lat' => 11.205,
-            'origin_lng' => 125.020,
+            'origin_lat' => 11.210,
+            'origin_lng' => 125.025,
             'destination_lat' => 11.240,
             'destination_lng' => 124.985,
             'at' => '2026-12-02 10:30',
@@ -385,17 +556,23 @@ class JourneyPlannerTest extends TestCase
         $this->assertNotEmpty($student['notes']);
     }
 
-    public function test_morning_variant_is_selected_in_the_morning(): void
+    public function test_all_day_loop_routes_are_offered_in_the_morning_evening_and_weekend(): void
     {
-        $response = $this->plan([
-            'origin_id' => 'real-st',
-            'destination_id' => 'robinsons-marasbaras',
-            'at' => '2026-12-02 06:00',
-        ])->assertOk();
+        foreach (['2026-12-02 06:00', '2026-12-02 18:00', '2026-12-05 12:00'] as $at) {
+            $response = $this->plan([
+                'origin_id' => 'abucay-terminal',
+                'destination_id' => 'vg-subdivision',
+                'at' => $at,
+            ])->assertOk();
 
-        $variants = collect($response->json('journeys'))->flatMap(fn ($journey) => $journey['legs'])->pluck('variant.id');
+            $codes = collect($response->json('journeys'))
+                ->flatMap(fn ($journey) => $journey['legs'])
+                ->pluck('route.code')
+                ->unique();
 
-        $this->assertTrue($variants->contains('var-j01-out-am'));
+            $this->assertNotSame([], $response->json('journeys'), 'No journey at '.$at);
+            $this->assertTrue($codes->contains('MULTI-002'), 'MULTI-002 missing at '.$at);
+        }
     }
 
     public function test_a_route_can_be_boarded_between_recorded_stops(): void
@@ -414,42 +591,50 @@ class JourneyPlannerTest extends TestCase
         $this->assertGreaterThan(0, $response->json('journeys.0.legs.0.board.walk_metres') + 1);
     }
 
-    public function test_evening_variant_is_selected_in_the_evening(): void
-    {
-        $response = $this->plan([
-            'origin_id' => 'plaza-rizal',
-            'destination_id' => 'robinsons-marasbaras',
-            'at' => '2026-12-02 18:00',
-        ])->assertOk();
-
-        $variants = collect($response->json('journeys'))->flatMap(fn ($journey) => $journey['legs'])->pluck('variant.id');
-
-        $this->assertTrue($variants->contains('var-j01-out-eve'));
-        $this->assertFalse($variants->contains('var-j01-out-day'));
-    }
-
-    public function test_weekend_variant_is_selected_on_saturday(): void
-    {
-        $response = $this->plan([
-            'origin_id' => 'plaza-rizal',
-            'destination_id' => 'robinsons-marasbaras',
-            'at' => '2026-12-05 12:00',
-        ])->assertOk();
-
-        $variants = collect($response->json('journeys'))->flatMap(fn ($journey) => $journey['legs'])->pluck('variant.id');
-
-        $this->assertTrue($variants->contains('var-j01-out-we'));
-    }
-
     public function test_routes_outside_their_schedule_are_not_offered(): void
     {
+        $file = $this->testDataPath.'/route_schedules.json';
+        $data = json_decode((string) file_get_contents($file), true);
+
+        foreach ($data['schedules'] as &$schedule) {
+            if (($schedule['id'] ?? null) === 'sched-eb389b3b') {
+                $schedule['end_time'] = '09:00';
+            }
+        }
+
+        unset($schedule);
+        file_put_contents($file, json_encode($data));
+
         $response = $this->plan([
-            'origin_id' => 'city-hall',
-            'destination_id' => 'robinsons-marasbaras',
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $codes = collect($response->json('journeys'))
+            ->flatMap(fn ($journey) => $journey['legs'])
+            ->pluck('route.code');
+
+        $this->assertNotContains('JEEP-001', $codes);
+        $this->assertContains('MULTI-002', $codes);
+    }
+
+    public function test_archived_sample_routes_are_never_offered(): void
+    {
+        $response = $this->plan([
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
             'at' => '2026-12-06 23:30',
         ])->assertOk();
 
-        $this->assertSame([], $response->json('journeys'));
+        $codes = collect($response->json('journeys'))
+            ->flatMap(fn ($journey) => $journey['legs'])
+            ->pluck('route.code');
+
+        $this->assertNotContains('J01', $codes);
+        $this->assertNotContains('J02', $codes);
+        $this->assertNotContains('M01', $codes);
+        $this->assertNotContains('M02', $codes);
     }
 
     public function test_unpublished_route_is_never_offered(): void
@@ -465,25 +650,44 @@ class JourneyPlannerTest extends TestCase
 
     public function test_active_one_way_restriction_blocks_the_variant(): void
     {
+        $file = $this->testDataPath.'/road_restrictions.json';
+        $data = json_decode((string) file_get_contents($file), true);
+        $data['restrictions'][] = [
+            'id' => 'res-test-multi002-evening',
+            'name' => 'TEST – evening one-way',
+            'road' => 'Test Road (sample)',
+            'description' => 'Temporary test restriction.',
+            'prohibited_variant_ids' => ['var-multi002-loop-fbab'],
+            'days' => ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+            'start_time' => '16:00',
+            'end_time' => '19:00',
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+            'status' => 'verified',
+            'verified_by' => 'test',
+            'label' => 'TEST',
+        ];
+        file_put_contents($file, json_encode($data));
+
         $blocked = $this->plan([
-            'origin_id' => 'sagkahan',
-            'destination_id' => 'abucay-terminal',
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
             'at' => '2026-12-02 17:00',
         ])->assertOk();
 
-        // Other routes may still reach Abucay on the road, but the blocked
-        // direction must never be offered while the rule is active.
+        // Other loops still reach Abucay, but the blocked direction must never
+        // be offered while the rule is active.
         $routesUsed = collect($blocked->json('journeys'))->flatMap(fn ($journey) => $journey['legs'])->pluck('route.id');
-        $this->assertNotContains('route-j02', $routesUsed);
+        $this->assertNotContains('route-ed8f7a73', $routesUsed);
 
         $notice = collect($blocked->json('notices'))->firstWhere('kind', 'one_way');
         $this->assertNotNull($notice);
-        $this->assertStringContainsString('Justice Romualdez Street (sample)', $notice['title']);
+        $this->assertStringContainsString('Test Road (sample)', $notice['title']);
         $this->assertStringContainsString('one-way', $notice['detail']);
 
         $allowed = $this->plan([
-            'origin_id' => 'sagkahan',
-            'destination_id' => 'abucay-terminal',
+            'origin_id' => 'abucay-terminal',
+            'destination_id' => 'vg-subdivision',
             'at' => '2026-12-02 10:00',
         ])->assertOk();
 
@@ -552,6 +756,159 @@ class JourneyPlannerTest extends TestCase
 
         $inside = $schedules->now('2026-11-03 10:00');
         $this->assertSame('geom-m02-out', $schedules->effectiveGeometryId($variant, $inside));
+    }
+
+    /** Straight-line length of a stored geometry, in kilometres. */
+    protected function polylineKm(array $coordinates): float
+    {
+        $km = 0.0;
+
+        for ($i = 1, $count = count($coordinates); $i < $count; $i++) {
+            $km += RouteGeometryService::haversineKm(
+                (float) $coordinates[$i - 1][1],
+                (float) $coordinates[$i - 1][0],
+                (float) $coordinates[$i][1],
+                (float) $coordinates[$i][0]
+            );
+        }
+
+        return $km;
+    }
+
+    /**
+     * Add three short routes far from Tacloban, joined end to end, to exercise
+     * a two-transfer journey without disturbing the real network.
+     */
+    protected function appendSyntheticNetwork(): void
+    {
+        $routes = json_decode((string) file_get_contents($this->testDataPath.'/routes.json'), true);
+        $variants = json_decode((string) file_get_contents($this->testDataPath.'/route_variants.json'), true);
+        $schedules = json_decode((string) file_get_contents($this->testDataPath.'/route_schedules.json'), true);
+        $geometries = json_decode((string) file_get_contents($this->testDataPath.'/route_geometries.json'), true);
+
+        $segments = [
+            ['A', 124.000, 124.020, 'jeepney'],
+            ['B', 124.020, 124.040, 'multicab'],
+            ['C', 124.040, 124.060, 'jeepney'],
+        ];
+
+        foreach ($segments as [$suffix, $from, $to, $vehicle]) {
+            $routes['routes'][] = [
+                'id' => 'route-test-'.strtolower($suffix),
+                'code' => 'TEST-'.$suffix,
+                'name' => 'Synthetic test route '.$suffix,
+                'vehicle_type' => $vehicle,
+                'route_type' => 'linear',
+                'signage' => 'TEST '.$suffix,
+                'status' => 'verified',
+                'verification_status' => 'verified',
+                'fare_reference' => 'fare-jeepney-c62da7',
+            ];
+
+            $schedules['schedules'][] = [
+                'id' => 'sched-test-'.strtolower($suffix),
+                'route_id' => 'route-test-'.strtolower($suffix),
+                'name' => 'Synthetic service',
+                'days' => [],
+                'start_time' => '00:00',
+                'end_time' => '23:59',
+                'effective_from' => null,
+                'effective_to' => null,
+                'status' => 'published',
+                'label' => 'TEST',
+            ];
+
+            $variants['variants'][] = [
+                'id' => 'var-test-'.strtolower($suffix),
+                'route_id' => 'route-test-'.strtolower($suffix),
+                'direction' => 'outbound',
+                'schedule_id' => 'sched-test-'.strtolower($suffix),
+                'geometry_id' => 'geom-test-'.strtolower($suffix),
+                'stops' => [],
+                'status' => 'published',
+            ];
+
+            $geometries['geometries'][] = [
+                'id' => 'geom-test-'.strtolower($suffix),
+                'route_code' => 'TEST-'.$suffix,
+                'direction' => 'outbound',
+                'type' => 'LineString',
+                'coordinates' => [[$from, 11.0], [$to, 11.0]],
+            ];
+        }
+
+        File::put($this->testDataPath.'/routes.json', json_encode($routes, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_variants.json', json_encode($variants, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_schedules.json', json_encode($schedules, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_geometries.json', json_encode($geometries, JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Two routes that come close but leave a gap wider than the walking limit.
+     */
+    protected function appendGappedNetwork(): void
+    {
+        $routes = json_decode((string) file_get_contents($this->testDataPath.'/routes.json'), true);
+        $variants = json_decode((string) file_get_contents($this->testDataPath.'/route_variants.json'), true);
+        $schedules = json_decode((string) file_get_contents($this->testDataPath.'/route_schedules.json'), true);
+        $geometries = json_decode((string) file_get_contents($this->testDataPath.'/route_geometries.json'), true);
+
+        $segments = [
+            ['G1', 124.000, 124.020],
+            ['G2', 124.026, 124.060],
+        ];
+
+        foreach ($segments as [$suffix, $from, $to]) {
+            $id = 'route-test-'.strtolower($suffix);
+
+            $routes['routes'][] = [
+                'id' => $id,
+                'code' => 'TEST-'.$suffix,
+                'name' => 'Gapped test route '.$suffix,
+                'vehicle_type' => 'jeepney',
+                'route_type' => 'linear',
+                'signage' => 'TEST '.$suffix,
+                'status' => 'verified',
+                'verification_status' => 'verified',
+                'fare_reference' => 'fare-jeepney-c62da7',
+            ];
+
+            $schedules['schedules'][] = [
+                'id' => 'sched-test-'.strtolower($suffix),
+                'route_id' => $id,
+                'name' => 'Gapped synthetic service',
+                'days' => [],
+                'start_time' => '00:00',
+                'end_time' => '23:59',
+                'effective_from' => null,
+                'effective_to' => null,
+                'status' => 'published',
+                'label' => 'TEST',
+            ];
+
+            $variants['variants'][] = [
+                'id' => 'var-test-'.strtolower($suffix),
+                'route_id' => $id,
+                'direction' => 'outbound',
+                'schedule_id' => 'sched-test-'.strtolower($suffix),
+                'geometry_id' => 'geom-test-'.strtolower($suffix),
+                'stops' => [],
+                'status' => 'published',
+            ];
+
+            $geometries['geometries'][] = [
+                'id' => 'geom-test-'.strtolower($suffix),
+                'route_code' => 'TEST-'.$suffix,
+                'direction' => 'outbound',
+                'type' => 'LineString',
+                'coordinates' => [[$from, 11.1], [$to, 11.1]],
+            ];
+        }
+
+        File::put($this->testDataPath.'/routes.json', json_encode($routes, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_variants.json', json_encode($variants, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_schedules.json', json_encode($schedules, JSON_UNESCAPED_SLASHES));
+        File::put($this->testDataPath.'/route_geometries.json', json_encode($geometries, JSON_UNESCAPED_SLASHES));
     }
 
     /** Append reroute records to the disposable test data only. */

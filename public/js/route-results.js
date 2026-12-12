@@ -217,8 +217,10 @@ Sakay.RouteResults = (function () {
                 legs.map(function (leg) { return leg.route.code; }).join(' → '));
             summaryRow(summary, 'Transfers', String((journey.transfers || []).length));
             if ((journey.walk_metres || 0) > 0) {
-                summaryRow(summary, 'Walking', journey.walk_metres + ' m (estimate)');
+                summaryRow(summary, 'Walking', journey.walk_metres + ' m '
+                    + (journey.walk_measured ? '(measured walking route)' : '(estimated walking distance)'));
             }
+            summaryRow(summary, 'Total fare', Sakay.Fare.summaryText(journey.fare));
 
             wrapper.appendChild(summary);
         }
@@ -238,7 +240,9 @@ Sakay.RouteResults = (function () {
                     wrapper.appendChild(element('div', 'transfer-strip',
                         'Transfer at ' + transferName + '. '
                         + (transferWalk > 15
-                            ? 'Walk about ' + transferWalk + ' m to the next route, then board there.'
+                            ? 'Walk about ' + transferWalk + ' m '
+                                + (transfer.walk_measured ? '(measured walking route)' : '(estimated walking distance)')
+                                + ' to the next route, then board there.'
                             : 'Leave the first vehicle and board the next route from the same area.')));
                 }
             }

@@ -57,17 +57,44 @@ return [
     | a commuter is not required to pick a landmark, terminal or loading point.
     |
     | max_walk_metres      How far a commuter may walk from a picked point to
-    |                      the route they board or leave.
+    |                      the route they board or leave (500 m limit).
     | transfer_walk_metres How far they may walk between two connecting routes.
     | stop_snap_metres     Use a recorded stop when the route passes this close
     |                      to the picked point; otherwise the exact road point.
     | max_transfers        Extra rides searched for after the first one.
     */
     'planner' => [
-        'max_walk_metres' => (int) env('SAKAY_MAX_WALK_METRES', 1500),
-        'transfer_walk_metres' => (int) env('SAKAY_TRANSFER_WALK_METRES', 400),
+        'max_walk_metres' => (int) env('SAKAY_MAX_WALK_METRES', 500),
+        'transfer_walk_metres' => (int) env('SAKAY_TRANSFER_WALK_METRES', 500),
         'stop_snap_metres' => (int) env('SAKAY_STOP_SNAP_METRES', 250),
         'max_transfers' => (int) env('SAKAY_MAX_TRANSFERS', 2),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Walking segments
+    |--------------------------------------------------------------------------
+    | Every walk in a recommended journey (start to boarding point, between
+    | connecting routes, drop-off to destination) must be no more than
+    | max_metres. When an OSRM server is configured the distance is the measured
+    | pedestrian route using the foot profile; otherwise it is an estimate of
+    | the straight line times detour_factor, which is deliberately longer than
+    | the straight line so a walk is never understated.
+    */
+    'walking' => [
+        'max_metres' => (int) env('SAKAY_MAX_WALK_METRES', 500),
+        'detour_factor' => (float) env('SAKAY_WALK_DETOUR_FACTOR', 1.35),
+        'osrm_profile' => env('SAKAY_WALK_OSRM_PROFILE', 'foot'),
+        'osrm_timeout' => (int) env('SAKAY_WALK_OSRM_TIMEOUT', 6),
+        'osrm_max_calls' => (int) env('SAKAY_WALK_OSRM_MAX_CALLS', 24),
+
+        // Side of the road. The stored route path is the road centreline, so
+        // a point further than road_side_metres to one side is on that kerb.
+        // Traffic keeps right, so passengers board and alight from the right
+        // of the direction of travel; a point across the road is only
+        // accepted when a pedestrian route can prove the crossing.
+        'road_side_metres' => (float) env('SAKAY_ROAD_SIDE_METRES', 12),
+        'boarding_side' => env('SAKAY_BOARDING_SIDE', 'right'),
     ],
 
     /*
