@@ -285,6 +285,26 @@
             "stops": [],
             "status": "published",
             "notes": "Loop path drawn on the map."
+        },
+        {
+            "id": "var-multi001-loop-11eb",
+            "route_id": "route-ac03c996",
+            "direction": "outbound",
+            "schedule_id": "sched-57af6abe",
+            "geometry_id": "geom-multi001-loop-ecf2",
+            "stops": [],
+            "status": "published",
+            "notes": "Loop path drawn on the map."
+        },
+        {
+            "id": "var-multi002-loop-bca1",
+            "route_id": "route-a39242f2",
+            "direction": "outbound",
+            "schedule_id": "sched-5744d5ee",
+            "geometry_id": "geom-multi002-loop-a51e",
+            "stops": [],
+            "status": "published",
+            "notes": "Loop path drawn on the map."
         }
     ]
 }

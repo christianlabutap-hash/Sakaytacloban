@@ -765,12 +765,17 @@ class RouteMatcher
      * direction: "right", "left" or "unknown".
      *
      * The route path is the centreline. A point close to it (within the
-     * road-side threshold) could be on either kerb, so no side is claimed; a
-     * point further away is on the left or right of the direction of travel.
+     * road-side threshold) could be on either kerb, so no side is claimed. A
+     * point further away is on the left or right of the direction of travel,
+     * but only while it is still beside this road: beyond the maximum side
+     * distance it is off the carriageway (a side street, a lot or a building),
+     * not on the opposite kerb, so the side is unknown and the walk to the
+     * route is measured instead of assuming a crossing.
      */
     protected function roadSide(array $corridor, array $projection): string
     {
-        if ($projection['metres'] <= $this->roadSideMetres()) {
+        if ($projection['metres'] <= $this->roadSideMetres()
+            || $projection['metres'] > $this->maxRoadSideMetres()) {
             return 'unknown';
         }
 
@@ -828,6 +833,18 @@ class RouteMatcher
         return max(1.0, (float) config('sakay.walking.road_side_metres', 12));
     }
 
+    /**
+     * Farthest a point may be from the centreline and still count as standing
+     * beside that road. Past this the point is off the carriageway.
+     */
+    protected function maxRoadSideMetres(): float
+    {
+        return max(
+            $this->roadSideMetres() + 1.0,
+            (float) config('sakay.walking.road_max_side_metres', 35)
+        );
+    }
+
     /** Projection of a located stop onto its corridor, for side checks. */
     protected function projectionForStop(array $corridor, array $stop): ?array
     {
@@ -846,12 +863,18 @@ class RouteMatcher
      * pedestrian route can prove the crossing; the exact road projection is
      * likewise never snapped to from the far side of an unverifiable road.
      */
-    protected function accessPoint(array $corridor, array $projection, string $kind): ?array
+    protected function accessPoint(array $corridor, array $projection, string $kind, ?float $notBefore = null): ?array
     {
         $maxWalk = $this->maxWalkMetres();
         $best = null;
 
         foreach ($corridor['stops'] as $stop) {
+            // On a loop a stop behind the boarding point means riding almost
+            // the whole loop. Skip those when a stop ahead will do.
+            if ($notBefore !== null && $stop['along'] < $notBefore) {
+                continue;
+            }
+
             $walk = $this->walkMetres(
                 $projection['from_lat'],
                 $projection['from_lng'],
@@ -898,6 +921,10 @@ class RouteMatcher
             return $best;
         }
 
+        if ($notBefore !== null && $projection['along'] < $notBefore) {
+            return null;
+        }
+
         // No recorded landmark within reach: the commuter boards where the
         // route passes them, but only if that is not the far side of a road
         // whose crossing cannot be verified.
@@ -920,6 +947,84 @@ class RouteMatcher
             'walk_metres' => $walk,
             'curbside' => null,
         ];
+    }
+
+    /**
+     * Every valid place to get off this corridor, best first.
+     *
+     * A commuter does not need to ride to the destination's exact point. Any
+     * stop ahead of the boarding point that is within the walking limit of the
+     * destination can be the drop-off, so the vehicle distance is compared with
+     * the walk instead of snapping to the nearest landmark regardless of where
+     * it sits on the loop. The exact road projection is included when it can be
+     * reached from the correct kerb.
+     *
+     * @return array<int, array>
+     */
+    protected function alightCandidates(array $corridor, array $projection, float $boardAlong): array
+    {
+        $maxWalk = $this->maxWalkMetres();
+        $candidates = [];
+
+        foreach ($corridor['stops'] as $stop) {
+            $stopProjection = $this->projectionForStop($corridor, $stop);
+
+            if ($stopProjection === null || ! $this->reachableWithoutCrossing($corridor, $stopProjection)) {
+                continue;
+            }
+
+            $walk = $this->walkMetres(
+                $projection['from_lat'],
+                $projection['from_lng'],
+                $stop['lat'],
+                $stop['lng']
+            );
+
+            if ($walk > $maxWalk) {
+                continue;
+            }
+
+            $ride = $this->rideDistance($corridor, $boardAlong, $stop['along']);
+
+            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
+                continue;
+            }
+
+            $candidates[] = [
+                'stop_id' => $stop['id'],
+                'name' => $stop['name'],
+                'lat' => $stop['lat'],
+                'lng' => $stop['lng'],
+                'along' => $stop['along'],
+                'walk_metres' => $walk,
+                'ride_metres' => $ride,
+                'curbside' => $this->curbsideRecord($corridor, $stop, 'unloading'),
+                'score' => $ride + ($walk * 3),
+            ];
+        }
+
+        if ($this->reachableWithoutCrossing($corridor, $projection)) {
+            $walk = $this->walking->estimatedMetres($projection['metres']);
+            $ride = $this->rideDistance($corridor, $boardAlong, $projection['along']);
+
+            if ($walk <= $maxWalk && $ride !== null && $ride >= self::MIN_RIDE_METRES) {
+                $candidates[] = [
+                    'stop_id' => null,
+                    'name' => 'Along route '.($corridor['route']['code'] ?? ''),
+                    'lat' => $projection['lat'],
+                    'lng' => $projection['lng'],
+                    'along' => $projection['along'],
+                    'walk_metres' => $walk,
+                    'ride_metres' => $ride,
+                    'curbside' => null,
+                    'score' => $ride + ($walk * 3),
+                ];
+            }
+        }
+
+        usort($candidates, fn (array $a, array $b) => $a['score'] <=> $b['score']);
+
+        return $candidates;
     }
 
     /**
@@ -977,11 +1082,11 @@ class RouteMatcher
                 continue;
             }
 
-            // Both ends must be on the side where this direction can actually
-            // pick up and drop off. Otherwise the commuter would be snapped
-            // across the road to a vehicle they cannot reach.
-            if (! $this->reachableWithoutCrossing($corridor, $from)
-                || ! $this->reachableWithoutCrossing($corridor, $to)) {
+            // The boarding point must be on the side this direction can stop
+            // at. The destination itself may be across the road: a drop-off
+            // landmark on the correct side plus a measured walk is checked
+            // below, so the projection on the far kerb is not rejected here.
+            if (! $this->reachableWithoutCrossing($corridor, $from)) {
                 continue;
             }
 
@@ -995,17 +1100,23 @@ class RouteMatcher
             }
 
             $board = $this->accessPoint($corridor, $from, 'loading');
-            $alight = $this->accessPoint($corridor, $to, 'unloading');
 
-            if ($board === null || $alight === null) {
+            if ($board === null) {
                 continue;
             }
 
-            $ride = $this->rideDistance($corridor, $board['along'], $alight['along']);
+            // Compare every valid drop-off: get off early and walk, or stay on
+            // the vehicle. A full loop is only used when it is really the best
+            // valid option.
+            $alightOptions = $this->alightCandidates($corridor, $to, $board['along']);
+            $alight = $alightOptions[0] ?? null;
+            $ride = $alight['ride_metres'] ?? null;
 
-            if ($ride === null || $ride < self::MIN_RIDE_METRES) {
+            if ($alight === null || $ride === null) {
                 continue;
             }
+
+            unset($alight['score'], $alight['ride_metres']);
 
             $leg = $this->buildLeg($corridor, $board, $alight, $now, $category);
             $key = ($leg['route']['id'] ?? '').'|'.($leg['variant']['direction'] ?? '');
@@ -1093,15 +1204,15 @@ class RouteMatcher
     ): void {
         $to = $this->projectOnCorridor($corridor, $destination['lat'], $destination['lng']);
 
-        if ($to !== null
-            && $to['metres'] <= $this->maxWalkMetres()
-            && $this->reachableWithoutCrossing($corridor, $to)) {
-            $alight = $this->accessPoint($corridor, $to, 'unloading');
-            $ride = $alight === null
-                ? null
-                : $this->rideDistance($corridor, $board['along'], $alight['along']);
+        if ($to !== null && $to['metres'] <= $this->maxWalkMetres()) {
+            // Same rule as a direct ride: compare an early drop-off and a walk
+            // with staying on the vehicle, so a loop does not force a full lap.
+            $alightOptions = $this->alightCandidates($corridor, $to, $board['along']);
+            $alight = $alightOptions[0] ?? null;
+            $ride = $alight['ride_metres'] ?? null;
 
-            if ($alight !== null && $ride !== null && $ride >= self::MIN_RIDE_METRES) {
+            if ($alight !== null && $ride !== null) {
+                unset($alight['score'], $alight['ride_metres']);
                 $legs[] = $this->buildLeg($corridor, $board, $alight, $now, $category);
                 $journey = $this->assembleJourney($legs, $transfers, $origin, $destination);
                 $key = $this->journeyKey($journey);

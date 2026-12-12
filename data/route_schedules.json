@@ -202,6 +202,30 @@
             "effective_to": null,
             "status": "published",
             "label": "Created with the loop route"
+        },
+        {
+            "id": "sched-57af6abe",
+            "route_id": "route-ac03c996",
+            "name": "Service window",
+            "days": [],
+            "start_time": "00:00",
+            "end_time": "23:59",
+            "effective_from": null,
+            "effective_to": null,
+            "status": "published",
+            "label": "Created with the loop route"
+        },
+        {
+            "id": "sched-5744d5ee",
+            "route_id": "route-a39242f2",
+            "name": "Service window",
+            "days": [],
+            "start_time": "00:00",
+            "end_time": "23:59",
+            "effective_from": null,
+            "effective_to": null,
+            "status": "published",
+            "label": "Created with the loop route"
         }
     ]
 }

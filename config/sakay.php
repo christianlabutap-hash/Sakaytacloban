@@ -94,6 +94,10 @@ return [
         // of the direction of travel; a point across the road is only
         // accepted when a pedestrian route can prove the crossing.
         'road_side_metres' => (float) env('SAKAY_ROAD_SIDE_METRES', 12),
+
+        // A point farther than this from the centreline is not beside the road
+        // (it is up a side street or set back), so no kerb is assumed for it.
+        'road_max_side_metres' => (float) env('SAKAY_ROAD_MAX_SIDE_METRES', 35),
         'boarding_side' => env('SAKAY_BOARDING_SIDE', 'right'),
     ],
 

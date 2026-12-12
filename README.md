@@ -164,6 +164,14 @@ the measured pedestrian route (`SAKAY_WALK_OSRM_PROFILE`, default `foot`); witho
 a conservative estimate (straight line × `SAKAY_WALK_DETOUR_FACTOR`, default 1.35) and the
 instructions say so explicitly.
 
+Every stop ahead of the boarding point is compared as a possible drop-off. The planner
+weighs the vehicle distance to that stop against the measured walk to the destination, so a
+loop passenger gets off early when that is faster and cheaper than riding the whole loop.
+A stop behind the boarding point on a loop is used only when no earlier valid drop-off
+exists, and the drawn leg and fare then follow the distance actually travelled. The
+destination may be on the opposite kerb: a drop-off landmark on the correct kerb is used
+when the walk from it is within the limit, and an unverified crossing is never assumed.
+
 Route restrictions, schedules and temporary reroutes still apply. Only published routes
 with an active schedule and a drawn path are used, and no stop, route or availability is
 invented when the stored data has none.
@@ -439,10 +447,18 @@ OSRM_PROFILE=driving
 SAKAY_WALK_OSRM_PROFILE=foot
 SAKAY_WALK_DETOUR_FACTOR=1.35
 SAKAY_MAX_WALK_METRES=500
+SAKAY_ROAD_SIDE_METRES=12
+SAKAY_ROAD_MAX_SIDE_METRES=35
 ```
 
 With `OSRM_BASE_URL` set, the journey planner also measures walking segments through the
 foot profile instead of estimating them.
+
+The route path is the road centreline. A point within `SAKAY_ROAD_SIDE_METRES` of it has no
+claimed kerb. A point up to `SAKAY_ROAD_MAX_SIDE_METRES` away is on the left or right of the
+travel direction, so a left-kerb point is not boarded without a measured crossing. Farther
+than that, the point is off the carriageway (a side street or a lot), not on the opposite
+kerb, so its walk to the route is measured as usual.
 
 ### Importing more landmarks
 
