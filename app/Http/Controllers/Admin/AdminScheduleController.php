@@ -64,7 +64,7 @@ class AdminScheduleController extends Controller
         $schedule = [
             'id' => 'sched-'.bin2hex(random_bytes(4)),
             'route_id' => $validated['route_id'],
-            'name' => $validated['name'],
+            'name' => $validated['name'] ?? 'Service window',
             'days' => array_values($validated['days']),
             'start_time' => $validated['start_time'],
             'end_time' => $validated['end_time'],
@@ -98,7 +98,7 @@ class AdminScheduleController extends Controller
 
         $schedules[$index] = array_merge($schedules[$index], [
             'route_id' => $validated['route_id'],
-            'name' => $validated['name'],
+            'name' => $validated['name'] ?? ($schedules[$index]['name'] ?? 'Service window'),
             'days' => array_values($validated['days']),
             'start_time' => $validated['start_time'],
             'end_time' => $validated['end_time'],
@@ -151,7 +151,7 @@ class AdminScheduleController extends Controller
 
         $validated = $request->validate([
             'route_id' => ['required', Rule::in($routeIds)],
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['nullable', 'string', 'max:120'],
             'days' => ['required', 'array', 'min:1'],
             'days.*' => [Rule::in(self::DAYS)],
             'start_time' => ['required', 'date_format:H:i'],

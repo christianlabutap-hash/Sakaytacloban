@@ -1,72 +1,159 @@
 {
-  "_schema": {
-    "purpose": "Stored fare references. The planner only prices a leg when the route attaches one of these.",
-    "collection": "fares",
-    "fields": {
-      "id": "Fare reference id attached from routes.fare_reference.",
-      "vehicle_type": "jeepney or multicab; must match the route vehicle_type.",
-      "label": "Name shown in the fare reference panel.",
-      "currency": "Currency code, currently PHP.",
-      "base_fare": "Amount covering the first base_km.",
-      "base_km": "Distance included in the base fare.",
-      "per_km": "Charge per additional increment_km.",
-      "increment_km": "Billing step beyond base_km (defaults to 1).",
-      "round_to": "Optional rounding step applied to the final amount.",
-      "verified": "True only when an administrator/publisher confirmed the reference.",
-      "verified_by": "Account that verified it, or null.",
-      "verified_at": "Datetime of verification, or null.",
-      "source": "Optional source document or citation.",
-      "approval_reference": "Optional approval/permit reference.",
-      "effective_date": "Date the reference takes effect.",
-      "categories": "Passenger categories (regular/student/senior/pwd). Each has label, multiplier and discount_verified. A discount is applied only when discount_verified is true."
+    "_meta": {
+        "label": "SAMPLE DATA – NOT OFFICIAL FARE INFORMATION",
+        "note": "Amounts below are invented placeholders for development. They are NOT LTFRB fares and must never be shown to commuters as official. Replace with verified fare matrices before publication.",
+        "updated": "2026-12-12"
     },
-    "notes": "Unverified references are still usable but amounts must be shown as sample estimates."
-  },
-  "_meta": {
-    "label": "SAMPLE DATA – NOT OFFICIAL FARE INFORMATION",
-    "note": "Amounts below are invented placeholders for development. They are NOT LTFRB fares and must never be shown to commuters as official. Replace with verified fare matrices before publication.",
-    "updated": "2026-12-02"
-  },
-  "fares": [
-    {
-      "id": "fare-jeep-sample",
-      "vehicle_type": "jeepney",
-      "label": "SAMPLE FARE REFERENCE – jeepney",
-      "currency": "PHP",
-      "base_fare": 13.0,
-      "base_km": 4,
-      "per_km": 1.8,
-      "increment_km": 1,
-      "verified": false,
-      "source": null,
-      "approval_reference": null,
-      "effective_date": null,
-      "categories": {
-        "regular": { "label": "Regular passenger", "multiplier": 1.0, "discount_verified": true },
-        "student": { "label": "Student", "multiplier": 0.8, "discount_verified": false },
-        "senior": { "label": "Senior citizen", "multiplier": 0.8, "discount_verified": false },
-        "pwd": { "label": "Person with disability", "multiplier": 0.8, "discount_verified": false }
-      }
-    },
-    {
-      "id": "fare-multicab-sample",
-      "vehicle_type": "multicab",
-      "label": "SAMPLE FARE REFERENCE – multicab",
-      "currency": "PHP",
-      "base_fare": 15.0,
-      "base_km": 4,
-      "per_km": 2.0,
-      "increment_km": 1,
-      "verified": false,
-      "source": null,
-      "approval_reference": null,
-      "effective_date": null,
-      "categories": {
-        "regular": { "label": "Regular passenger", "multiplier": 1.0, "discount_verified": true },
-        "student": { "label": "Student", "multiplier": 0.8, "discount_verified": false },
-        "senior": { "label": "Senior citizen", "multiplier": 0.8, "discount_verified": false },
-        "pwd": { "label": "Person with disability", "multiplier": 0.8, "discount_verified": false }
-      }
-    }
-  ]
+    "fares": [
+        {
+            "id": "fare-jeep-sample",
+            "vehicle_type": "jeepney",
+            "label": "SAMPLE FARE REFERENCE – jeepney",
+            "currency": "PHP",
+            "base_fare": 13,
+            "base_km": 4,
+            "per_km": 1.8,
+            "increment_km": 1,
+            "verified": false,
+            "source": null,
+            "approval_reference": null,
+            "effective_date": null,
+            "categories": {
+                "regular": {
+                    "label": "Regular passenger",
+                    "multiplier": 1,
+                    "discount_verified": true
+                },
+                "student": {
+                    "label": "Student",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "senior": {
+                    "label": "Senior citizen",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "pwd": {
+                    "label": "Person with disability",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                }
+            }
+        },
+        {
+            "id": "fare-multicab-sample",
+            "vehicle_type": "multicab",
+            "label": "SAMPLE FARE REFERENCE – multicab",
+            "currency": "PHP",
+            "base_fare": 15,
+            "base_km": 4,
+            "per_km": 2,
+            "increment_km": 1,
+            "verified": false,
+            "source": null,
+            "approval_reference": null,
+            "effective_date": null,
+            "categories": {
+                "regular": {
+                    "label": "Regular passenger",
+                    "multiplier": 1,
+                    "discount_verified": true
+                },
+                "student": {
+                    "label": "Student",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "senior": {
+                    "label": "Senior citizen",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "pwd": {
+                    "label": "Person with disability",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                }
+            }
+        },
+        {
+            "id": "fare-jeepney-c62da7",
+            "vehicle_type": "jeepney",
+            "label": "LTFRB",
+            "currency": "PHP",
+            "base_fare": 14,
+            "base_km": 4,
+            "per_km": 1.8,
+            "increment_km": 1,
+            "round_to": null,
+            "verified": false,
+            "verified_by": null,
+            "verified_at": null,
+            "source": null,
+            "approval_reference": null,
+            "effective_date": null,
+            "categories": {
+                "regular": {
+                    "label": "Regular passenger",
+                    "multiplier": 1,
+                    "discount_verified": true
+                },
+                "student": {
+                    "label": "Student",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "senior": {
+                    "label": "Senior citizen",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "pwd": {
+                    "label": "Person with disability",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                }
+            }
+        },
+        {
+            "id": "fare-multicab-143705",
+            "vehicle_type": "multicab",
+            "label": "LTFRB",
+            "currency": "PHP",
+            "base_fare": 14,
+            "base_km": 4,
+            "per_km": 1.8,
+            "increment_km": 1,
+            "round_to": null,
+            "verified": false,
+            "verified_by": null,
+            "verified_at": null,
+            "source": null,
+            "approval_reference": null,
+            "effective_date": null,
+            "categories": {
+                "regular": {
+                    "label": "Regular passenger",
+                    "multiplier": 1,
+                    "discount_verified": true
+                },
+                "student": {
+                    "label": "Student",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "senior": {
+                    "label": "Senior citizen",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                },
+                "pwd": {
+                    "label": "Person with disability",
+                    "multiplier": 0.8,
+                    "discount_verified": false
+                }
+            }
+        }
+    ]
 }

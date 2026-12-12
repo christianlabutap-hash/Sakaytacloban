@@ -31,12 +31,6 @@
                 </div>
 
                 <div class="field">
-                    <label for="name">Window name</label>
-                    <input type="text" id="name" name="name" maxlength="120" required
-                           value="{{ old('name') }}" placeholder="e.g. Morning service">
-                </div>
-
-                <div class="field">
                     <label for="start_time">Start time (Asia/Manila)</label>
                     <input type="time" id="start_time" name="start_time" required value="{{ old('start_time', '05:00') }}">
                 </div>
@@ -99,7 +93,6 @@
                     <thead>
                         <tr>
                             <th>Route</th>
-                            <th>Window</th>
                             <th>Days</th>
                             <th>Times</th>
                             <th>Effective</th>
@@ -112,7 +105,6 @@
                         @foreach ($schedules as $schedule)
                             <tr>
                                 <td>{{ $schedule['_route_code'] }}</td>
-                                <td>{{ $schedule['name'] }}</td>
                                 <td>{{ collect($schedule['days'] ?? [])->map(fn ($day) => ucfirst($day))->join(', ') }}</td>
                                 <td>{{ $schedule['start_time'] }} – {{ $schedule['end_time'] }}</td>
                                 <td>
@@ -132,10 +124,6 @@
                                         <form method="POST" action="{{ route('admin.schedules.update', $schedule['id']) }}" style="min-width: 240px;">
                                             @csrf
                                             @method('PUT')
-                                            <div class="field">
-                                                <label>Name</label>
-                                                <input type="text" name="name" value="{{ $schedule['name'] }}" required>
-                                            </div>
                                             <div class="field">
                                                 <label>Route</label>
                                                 <select name="route_id">

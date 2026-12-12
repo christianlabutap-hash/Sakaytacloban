@@ -64,15 +64,11 @@
 
         <nav class="admin-nav" id="admin-nav" aria-label="Administrative sections">
             <a href="{{ route('admin.dashboard') }}" @class(['is-active' => request()->routeIs('admin.dashboard')])>Overview</a>
-            <a href="{{ route('admin.routes.index') }}" @class(['is-active' => request()->routeIs('admin.routes.index', 'admin.routes.create', 'admin.routes.edit')])>Routes</a>
-            <a href="{{ route('admin.map.index') }}" @class(['is-active' => request()->routeIs('admin.map.*', 'admin.routes.editor')])>Map routes</a>
-            <a href="{{ route('admin.stops.index') }}" @class(['is-active' => request()->routeIs('admin.stops.*')])>Points</a>
-            <a href="{{ route('admin.loading-points.index') }}" @class(['is-active' => request()->routeIs('admin.loading-points.*')])>Loading points</a>
+            <a href="{{ route('admin.routes.index') }}" @class(['is-active' => request()->routeIs('admin.routes.index', 'admin.routes.create', 'admin.routes.edit', 'admin.routes.editor')])>Route management</a>
+            <a href="{{ route('admin.schedules.index') }}" @class(['is-active' => request()->routeIs('admin.schedules.*')])>Route schedules</a>
+            <a href="{{ route('admin.reroutes.index') }}" @class(['is-active' => request()->routeIs('admin.reroutes.*')])>Reroute management</a>
             <a href="{{ route('admin.landmarks.index') }}" @class(['is-active' => request()->routeIs('admin.landmarks.*')])>Landmarks</a>
             <a href="{{ route('admin.fares.index') }}" @class(['is-active' => request()->routeIs('admin.fares.*')])>Fares</a>
-            <a href="{{ route('admin.schedules.index') }}" @class(['is-active' => request()->routeIs('admin.schedules.*')])>Schedules</a>
-            <a href="{{ route('admin.restrictions.index') }}" @class(['is-active' => request()->routeIs('admin.restrictions.*')])>Restrictions</a>
-            <a href="{{ route('admin.reroutes.index') }}" @class(['is-active' => request()->routeIs('admin.reroutes.*')])>Reroutes</a>
             <a href="{{ route('admin.history.index') }}" @class(['is-active' => request()->routeIs('admin.history.*')])>History</a>
             <a href="{{ route('admin.data.index') }}" @class(['is-active' => request()->routeIs('admin.data.*')])>Data</a>
         </nav>
@@ -101,11 +97,16 @@
         </button>
         <div class="admin-topbar__context">
             <strong>TOMECO workspace</strong>
-            <span>Routes, schedules and map data</span>
+            <span>Routes, schedules and reroutes</span>
         </div>
         <button type="button" class="admin-theme-toggle" id="admin-theme-toggle" aria-pressed="false"
                 title="Switch between light and dark appearance">
-            <span class="admin-theme-toggle__icon" aria-hidden="true">◐</span>
+            <span class="admin-theme-toggle__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.5"/>
+                    <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>
+                </svg>
+            </span>
             <span class="admin-theme-toggle__text">Dark mode</span>
         </button>
         <a class="btn btn-ghost btn-small admin-topbar__link" href="{{ route('landing') }}">Commuter site</a>

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Services\RouteMatcher;
 use App\Services\RouteScheduleService;
 use App\Services\TransportationDataProvider;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 /**
@@ -31,7 +33,27 @@ class JourneyPlannerTest extends TestCase
 
     public function test_planner_page_loads_without_login(): void
     {
-        $this->get('/plan')->assertOk()->assertSee('Starting point');
+        $this->get('/plan')->assertOk()->assertSee('Starting point')->assertSee('"network"', false);
+    }
+
+    public function test_planner_map_signage_comes_from_route_records(): void
+    {
+        $network = app(RouteMatcher::class)->network('2026-12-02 10:30');
+        $codes = array_column($network, 'code');
+
+        $this->assertContains('J01', $codes);
+        $this->assertContains('M01', $codes);
+        // A draft route is not in service, so it gets no signage.
+        $this->assertNotContains('J03', $codes);
+
+        $j01 = collect($network)->firstWhere('code', 'J01');
+        $this->assertSame('jeepney', $j01['vehicle_type']);
+        $this->assertSame('Downtown – Marasbaras', $j01['name']);
+        $this->assertGreaterThanOrEqual(2, count($j01['coordinates']));
+
+        // One sign per direction, never one per schedule window.
+        $directions = array_column(array_filter($network, fn (array $item) => $item['code'] === 'J01'), 'direction');
+        $this->assertSame(count($directions), count(array_unique($directions)));
     }
 
     public function test_direct_journey_shows_two_markers_and_no_transfer(): void
@@ -54,6 +76,43 @@ class JourneyPlannerTest extends TestCase
         $arrive = collect($journey['instructions'])->firstWhere('kind', 'arrive');
         $this->assertStringContainsString('marker labelled B', $arrive['detail']);
         $this->assertStringNotContainsString('labelled C', $arrive['detail']);
+    }
+
+    public function test_summary_uses_the_route_signage_instead_of_vehicle_and_code(): void
+    {
+        $response = $this->plan([
+            'origin_id' => 'city-hall',
+            'destination_id' => 'robinsons-marasbaras',
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $journey = collect($response->json('journeys'))
+            ->first(fn (array $item) => ($item['legs'][0]['route']['code'] ?? null) === 'J01');
+
+        $this->assertNotNull($journey);
+        $this->assertSame(
+            'Ride SAMPLE SIGNBOARD – J01 MARASBARAS from Tacloban City Hall to Robinsons Place Marasbaras.',
+            $journey['summary']
+        );
+        $this->assertStringNotContainsString('Ride the jeepney on route', $journey['summary']);
+    }
+
+    public function test_loop_summary_does_not_repeat_an_unnamed_road_position(): void
+    {
+        $response = $this->plan([
+            'origin_lat' => 11.243707,
+            'origin_lng' => 124.990994,
+            'destination_lat' => 11.239784,
+            'destination_lng' => 125.004984,
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $loop = collect($response->json('journeys'))
+            ->first(fn (array $item) => ($item['legs'][0]['route']['code'] ?? null) === 'MULTI-001');
+
+        $this->assertNotNull($loop);
+        $this->assertSame('Ride NEW BUS TERMINAL - TACLOBAN.', $loop['summary']);
+        $this->assertStringNotContainsString('Along route', $loop['summary']);
     }
 
     public function test_robinsons_to_city_hall_is_also_a_single_direct_ride(): void
@@ -95,7 +154,7 @@ class JourneyPlannerTest extends TestCase
         $this->assertStringContainsString('pinned your spot', $firstStep['detail']);
     }
 
-    public function test_a_pinned_spot_is_guided_to_the_nearest_loading_point(): void
+    public function test_a_pinned_spot_resolves_to_a_boardable_place_on_the_route(): void
     {
         $response = $this->plan([
             'origin_lat' => 11.2440,
@@ -107,17 +166,15 @@ class JourneyPlannerTest extends TestCase
         $pin = $response->json('context.origin_pin');
 
         $this->assertNotNull($pin);
-        $this->assertNotNull($pin['loading_point']);
-        $this->assertSame('city-hall', $pin['stop_id']);
-        $this->assertSame('loading', $pin['loading_point']['kind']);
-        $this->assertStringContainsString('SAMPLE loading bay', $pin['access_name']);
+        $this->assertArrayNotHasKey('loading_point', $pin);
+        $this->assertNotEmpty($pin['access_name']);
 
         $walk = collect($response->json('journeys.0.instructions'))->firstWhere('kind', 'walk');
-        $this->assertStringContainsString('loading point', $walk['title']);
-        $this->assertStringContainsString('loading point', $walk['detail']);
+        $this->assertStringContainsString('boarding point', $walk['title']);
+        $this->assertStringContainsString('wait where the vehicle stops', $walk['detail']);
     }
 
-    public function test_a_pinned_destination_is_guided_to_the_nearest_unloading_point(): void
+    public function test_a_pinned_destination_resolves_to_a_drop_off_on_the_route(): void
     {
         $response = $this->plan([
             'origin_id' => 'city-hall',
@@ -130,12 +187,13 @@ class JourneyPlannerTest extends TestCase
         $pin = $response->json('context.destination_pin');
 
         $this->assertNotNull($pin);
-        $this->assertNotNull($pin['loading_point']);
-        $this->assertSame('robinsons-marasbaras', $pin['stop_id']);
-        $this->assertSame('unloading', $pin['loading_point']['kind']);
+        $this->assertGreaterThanOrEqual(0, $pin['walk_metres']);
+        $this->assertArrayNotHasKey('loading_point', $pin);
+        $this->assertNotEmpty($pin['access_name']);
 
         $walk = collect($response->json('journeys.0.instructions'))->firstWhere('kind', 'walk');
-        $this->assertStringContainsString('unloading point', $walk['detail']);
+        $this->assertStringContainsString('walk about', $walk['detail']);
+        $this->assertStringContainsString('straight-line estimate', $walk['detail']);
     }
 
     public function test_rush_hour_is_announced_with_the_plan(): void
@@ -231,9 +289,14 @@ class JourneyPlannerTest extends TestCase
 
     public function test_two_vehicle_journey_shows_a_b_c_with_transfer(): void
     {
+        // Two arbitrary map points: the first is served by airport-bound
+        // multicabs, the second by the northern loop. Neither route reaches
+        // both, so the planner must join them.
         $response = $this->plan([
-            'origin_id' => 'abucay-terminal',
-            'destination_id' => 'vg-subdivision',
+            'origin_lat' => 11.205,
+            'origin_lng' => 125.020,
+            'destination_lat' => 11.240,
+            'destination_lng' => 124.985,
             'at' => '2026-12-02 10:30',
         ])->assertOk();
 
@@ -242,32 +305,50 @@ class JourneyPlannerTest extends TestCase
         $this->assertSame('transfer', $journey['type']);
         $this->assertCount(3, $journey['markers']);
         $this->assertSame(['A', 'B', 'C'], array_column($journey['markers'], 'label'));
+        $this->assertSame('transfer', $journey['markers'][1]['kind']);
         $this->assertCount(2, $journey['legs']);
+        $this->assertCount(1, $journey['transfers']);
         $this->assertNotNull($journey['transfer']);
 
         $firstRoute = $journey['legs'][0]['route']['id'];
         $secondRoute = $journey['legs'][1]['route']['id'];
         $this->assertNotSame($firstRoute, $secondRoute);
 
-        // The same transfer landmark ends the first leg and starts the second,
-        // and the transfer point is recorded as served by both routes.
-        $transferId = $journey['transfer']['landmark']['id'];
-        $this->assertSame($transferId, $journey['legs'][0]['alight']['landmark']['id']);
-        $this->assertSame($transferId, $journey['legs'][1]['board']['landmark']['id']);
-
-        $servedBy = $journey['transfer']['transfer_point']['served_by_route_ids'];
-        $this->assertContains($firstRoute, $servedBy);
-        $this->assertContains($secondRoute, $servedBy);
+        // The first leg ends where the second begins, and the transfer names
+        // both routes so the commuter knows what to look for.
+        $this->assertSame(
+            $journey['legs'][0]['alight']['landmark']['id'],
+            $journey['legs'][1]['board']['landmark']['id']
+        );
 
         $arrive = collect($journey['instructions'])->firstWhere('kind', 'arrive');
         $this->assertStringContainsString('marker labelled C', $arrive['detail']);
     }
 
-    public function test_total_fare_adds_both_segments(): void
+    public function test_any_road_point_can_be_a_boarding_point(): void
     {
+        // Abucay Terminal is not a stop on the downtown multicab corridor, but
+        // the route passes close enough to board there safely.
         $response = $this->plan([
             'origin_id' => 'abucay-terminal',
             'destination_id' => 'vg-subdivision',
+            'at' => '2026-12-02 10:30',
+        ])->assertOk();
+
+        $journey = $response->json('journeys.0');
+
+        $this->assertSame('direct', $journey['type']);
+        $this->assertCount(1, $journey['legs']);
+        $this->assertLessThanOrEqual(1500, $journey['legs'][0]['board']['walk_metres']);
+    }
+
+    public function test_total_fare_adds_both_segments(): void
+    {
+        $response = $this->plan([
+            'origin_lat' => 11.205,
+            'origin_lng' => 125.020,
+            'destination_lat' => 11.240,
+            'destination_lng' => 124.985,
             'at' => '2026-12-02 10:30',
         ])->assertOk();
 
@@ -317,16 +398,20 @@ class JourneyPlannerTest extends TestCase
         $this->assertTrue($variants->contains('var-j01-out-am'));
     }
 
-    public function test_morning_only_stop_is_rejected_in_the_afternoon(): void
+    public function test_a_route_can_be_boarded_between_recorded_stops(): void
     {
+        // Real Street is a morning-only stop, but every direction still passes
+        // the road in the afternoon, so the commuter can board there.
         $response = $this->plan([
             'origin_id' => 'real-st',
             'destination_id' => 'robinsons-marasbaras',
             'at' => '2026-12-02 14:00',
         ])->assertOk();
 
-        $this->assertSame([], $response->json('journeys'));
-        $this->assertNotNull($response->json('message'));
+        $this->assertNotSame([], $response->json('journeys'));
+        $this->assertNull($response->json('message'));
+        $this->assertSame('direct', $response->json('journeys.0.type'));
+        $this->assertGreaterThan(0, $response->json('journeys.0.legs.0.board.walk_metres') + 1);
     }
 
     public function test_evening_variant_is_selected_in_the_evening(): void
@@ -386,7 +471,10 @@ class JourneyPlannerTest extends TestCase
             'at' => '2026-12-02 17:00',
         ])->assertOk();
 
-        $this->assertSame([], $blocked->json('journeys'));
+        // Other routes may still reach Abucay on the road, but the blocked
+        // direction must never be offered while the rule is active.
+        $routesUsed = collect($blocked->json('journeys'))->flatMap(fn ($journey) => $journey['legs'])->pluck('route.id');
+        $this->assertNotContains('route-j02', $routesUsed);
 
         $notice = collect($blocked->json('notices'))->firstWhere('kind', 'one_way');
         $this->assertNotNull($notice);
@@ -420,6 +508,18 @@ class JourneyPlannerTest extends TestCase
 
     public function test_approved_reroute_overrides_geometry_inside_its_period(): void
     {
+        $this->storeTestReroutes([[
+            'id' => 'reroute-test-j01',
+            'reason' => 'Test road works',
+            'route_ids' => ['route-j01'],
+            'direction' => 'outbound',
+            'start_at' => '2026-12-08 00:00',
+            'end_at' => '2026-12-14 23:59',
+            'geometry_id' => 'geom-j01-out-reroute',
+            'stops' => ['city-hall', 'justice-romualdez', 'sagkahan', 'robinsons-marasbaras'],
+            'status' => 'approved',
+        ]]);
+
         $schedules = app(RouteScheduleService::class);
         $variant = app(TransportationDataProvider::class)->variantById('var-j01-out-day');
 
@@ -436,11 +536,35 @@ class JourneyPlannerTest extends TestCase
 
     public function test_expired_reroute_is_ignored(): void
     {
+        $this->storeTestReroutes([[
+            'id' => 'reroute-test-expired',
+            'reason' => 'Test expired detour',
+            'route_ids' => ['route-m02'],
+            'direction' => 'outbound',
+            'start_at' => '2026-10-01 00:00',
+            'end_at' => '2026-10-05 23:59',
+            'geometry_id' => 'geom-m01-out',
+            'status' => 'approved',
+        ]]);
+
         $schedules = app(RouteScheduleService::class);
         $variant = app(TransportationDataProvider::class)->variantById('var-m02-out');
 
         $inside = $schedules->now('2026-11-03 10:00');
         $this->assertSame('geom-m02-out', $schedules->effectiveGeometryId($variant, $inside));
+    }
+
+    /** Append reroute records to the disposable test data only. */
+    protected function storeTestReroutes(array $reroutes): void
+    {
+        $file = $this->testDataPath.'/temporary_reroutes.json';
+        $payload = json_decode((string) file_get_contents($file), true);
+        $payload['reroutes'] = array_merge(
+            is_array($payload['reroutes'] ?? null) ? $payload['reroutes'] : [],
+            $reroutes
+        );
+
+        File::put($file, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
     public function test_commuter_search_does_not_write_transportation_data(): void

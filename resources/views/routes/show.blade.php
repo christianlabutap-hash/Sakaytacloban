@@ -141,9 +141,23 @@
                                                 @if ($service['available_now'])
                                                     <span class="route-live">In service now</span>
                                                 @endif
+                                                @if (! empty($service['rerouted']))
+                                                    <span class="badge">Temporary reroute</span>
+                                                @endif
                                             </summary>
 
                                             <div class="service-card__body">
+                                                @if (! empty($service['rerouted']))
+                                                    <p class="service-card__meta">
+                                                        <span>
+                                                            This direction is on a temporary reroute
+                                                            @if (! empty($service['reroute_reason']))
+                                                                ({{ $service['reroute_reason'] }})
+                                                            @endif
+                                                            . The original route returns when the reroute ends.
+                                                        </span>
+                                                    </p>
+                                                @endif
                                                 <p class="service-card__meta">
                                                     <span>{{ $service['days_label'] }}, {{ $service['time_label'] }}</span>
                                                     <span>Effective: {{ $service['effective_label'] }}</span>
@@ -181,11 +195,16 @@
                                 <dt>Vehicle</dt>
                                 <dd>{{ ucfirst($route['vehicle_type'] ?? 'vehicle') }}</dd>
 
-                                <dt>From</dt>
-                                <dd>{{ $origin ?? 'Not recorded' }}</dd>
+                                @if (($route['route_type'] ?? null) === 'loop')
+                                    <dt>Route type</dt>
+                                    <dd>Continuous loop</dd>
+                                @else
+                                    <dt>From</dt>
+                                    <dd>{{ $origin ?? 'Not recorded' }}</dd>
 
-                                <dt>To</dt>
-                                <dd>{{ $destination ?? 'Not recorded' }}</dd>
+                                    <dt>To</dt>
+                                    <dd>{{ $destination ?? 'Not recorded' }}</dd>
+                                @endif
 
                                 @if (! empty($route['signage']))
                                     <dt>Signboard</dt>

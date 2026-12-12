@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 /**
  * Route map editor behaviour: drawing and saving geometry, stop ordering,
- * creating/duplicating directions, placing points, and GeoJSON import/export.
+ * creating/duplicating directions, ordering stops, and GeoJSON import/export.
  *
  * Also checks the role limits on variant status and that unusable paths are
  * rejected rather than stored.
@@ -118,7 +118,7 @@ class AdminRouteEditingTest extends TestCase
         $this->assertNotEmpty($lineStrings->first()['geometry']['coordinates']);
     }
 
-    public function test_duplicate_route_code_is_rejected(): void
+    public function test_a_manual_code_is_ignored_and_codes_stay_unique(): void
     {
         $this->signInAs();
 
@@ -127,11 +127,16 @@ class AdminRouteEditingTest extends TestCase
                 'code' => 'J01',
                 'name' => 'Duplicate code attempt',
                 'vehicle_type' => 'jeepney',
-                'origin_landmark_id' => 'city-hall',
-                'destination_landmark_id' => 'sagkahan',
                 'status' => 'draft',
             ])
-            ->assertSessionHasErrors('code');
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $routes = app(TransportationDataProvider::class)->routes();
+        $route = $routes[count($routes) - 1];
+
+        $this->assertNotSame('J01', $route['code']);
+        $this->assertMatchesRegularExpression('/^JEEP-\d{3}$/', $route['code']);
     }
 
     public function test_editor_shows_every_landmark_as_a_map_point(): void
@@ -185,19 +190,25 @@ class AdminRouteEditingTest extends TestCase
     {
         $this->signInAs();
 
+        $provider = app(TransportationDataProvider::class);
+        $before = count($provider->routes());
+
         $this->post('/admin/routes', [
-            'code' => 'T99',
             'name' => 'Test route for validation',
             'vehicle_type' => 'multicab',
-            'origin_landmark_id' => 'city-hall',
-            'destination_landmark_id' => 'sagkahan',
-            'description' => 'Created by the automated test.',
             'status' => 'draft',
-        ])->assertRedirect();
+        ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $route = app(TransportationDataProvider::class)->routeByCode('T99');
+        // Resolve again after the request: the provider is not a singleton and
+        // each instance keeps its own decoded-file cache.
+        $routes = app(TransportationDataProvider::class)->routes();
+        $this->assertCount($before + 1, $routes);
 
-        $this->assertNotNull($route);
+        // Codes are generated from the existing sequence; a manual code is
+        // neither accepted nor required.
+        $route = $routes[count($routes) - 1];
+
+        $this->assertMatchesRegularExpression('/^MULTI-\d{3}$/', $route['code']);
         $this->assertSame('draft', $route['status']);
 
         // A brand-new route has no direction yet, but the editor still opens and
@@ -206,6 +217,60 @@ class AdminRouteEditingTest extends TestCase
             ->assertOk()
             ->assertSee('Add a direction')
             ->assertSee('Start by adding a direction');
+    }
+
+    public function test_a_drawn_closed_loop_creates_geometry_and_a_default_direction(): void
+    {
+        $this->signInAs();
+
+        $coordinates = [
+            [125.0040, 11.2445],
+            [125.0045, 11.2445],
+            [125.0045, 11.2440],
+            [125.0040, 11.2440],
+            [125.0040, 11.2445],
+        ];
+
+        $this->post('/admin/routes', [
+            'name' => 'Drawn loop test',
+            'vehicle_type' => 'jeepney',
+            'status' => 'draft',
+            'coordinates' => json_encode($coordinates),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $provider = app(TransportationDataProvider::class);
+        $routes = $provider->routes();
+        $route = $routes[count($routes) - 1];
+
+        $this->assertSame('loop', $route['route_type']);
+        $this->assertMatchesRegularExpression('/^JEEP-\d{3}$/', $route['code']);
+        $this->assertNull($route['origin_landmark_id']);
+        $this->assertNull($route['destination_landmark_id']);
+
+        $variant = $provider->variantsForRoute($route['id'])[0] ?? null;
+        $this->assertNotNull($variant);
+        $this->assertSame('outbound', $variant['direction']);
+
+        $geometry = $provider->geometryById($variant['geometry_id']);
+        $this->assertTrue($geometry['loop']);
+        $this->assertCount(count($coordinates), $geometry['coordinates']);
+        $this->assertSame($coordinates[0], $geometry['coordinates'][0]);
+    }
+
+    public function test_an_unclosed_drawn_path_is_rejected(): void
+    {
+        $this->signInAs();
+
+        $this->from('/admin/routes/create')
+            ->post('/admin/routes', [
+                'vehicle_type' => 'jeepney',
+                'coordinates' => json_encode([
+                    [125.0040, 11.2445],
+                    [125.0080, 11.2445],
+                    [125.0080, 11.2400],
+                ]),
+            ])
+            ->assertSessionHasErrors('coordinates');
     }
 
     public function test_editor_role_can_still_map_routes(): void
@@ -220,12 +285,13 @@ class AdminRouteEditingTest extends TestCase
     {
         $this->signInAs();
 
-        $this->get('/admin/map?vehicle=jeepney')
+        // Route management is the single page for the list and map.
+        $this->get('/admin/routes?vehicle=jeepney')
             ->assertOk()
             ->assertSee('J01')
             ->assertDontSee('M02');
 
-        $this->get('/admin/map?vehicle=multicab')
+        $this->get('/admin/routes?vehicle=multicab')
             ->assertOk()
             ->assertSee('M02')
             ->assertDontSee('J01');
@@ -349,132 +415,15 @@ class AdminRouteEditingTest extends TestCase
         $this->assertFalse($schedules->variantIsAvailable($variant, $schedules->now('2026-12-02 10:00')));
     }
 
-    public function test_editor_shows_point_placement_tools(): void
+    public function test_editor_no_longer_offers_separate_point_placement(): void
     {
         $this->signInAs();
 
         $this->get('/admin/routes/route-j01/editor')
             ->assertOk()
-            ->assertSee('Boarding and drop-off points')
-            ->assertSee('Place boarding point')
-            ->assertSee('Place drop-off point');
-    }
-
-    public function test_a_boarding_point_placed_on_the_map_is_saved_with_its_coordinates(): void
-    {
-        $this->signInAs();
-
-        $this->post('/admin/routes/route-j01/points', [
-            'point_type' => 'boarding',
-            'direction' => 'outbound',
-            'landmark_id' => 'nula-nula',
-            'name' => 'Nula-Nula curbside shed',
-            'description' => 'South side of the road, beside the store.',
-            'lat' => 11.2382,
-            'lng' => 124.9995,
-        ])->assertRedirect();
-
-        $point = collect(app(TransportationDataProvider::class)->boardingPoints())
-            ->first(fn (array $item) => ($item['landmark_id'] ?? null) === 'nula-nula'
-                && ($item['direction'] ?? null) === 'outbound'
-                && ($item['route_id'] ?? null) === 'route-j01');
-
-        $this->assertNotNull($point);
-        $this->assertArrayHasKey('lat', $point);
-        $this->assertEqualsWithDelta(11.2382, (float) $point['lat'], 0.000001);
-        $this->assertEqualsWithDelta(124.9995, (float) $point['lng'], 0.000001);
-        $this->assertSame('Entered by TOMECO personnel', $point['label']);
-
-        $this->get('/admin/routes/route-j01/editor')->assertSee('placed on map');
-    }
-
-    public function test_a_point_landmark_must_be_a_stop_of_that_direction(): void
-    {
-        $this->signInAs();
-
-        $this->from('/admin/routes/route-j01/editor')
-            ->post('/admin/routes/route-j01/points', [
-                'point_type' => 'dropoff',
-                'direction' => 'outbound',
-                'landmark_id' => 'tacloban-airport',
-                'name' => 'Not on this route',
-                'lat' => 11.2276,
-                'lng' => 125.0277,
-            ])
-            ->assertSessionHasErrors('landmark_id');
-    }
-
-    public function test_duplicate_point_at_the_same_landmark_is_rejected(): void
-    {
-        $this->signInAs();
-
-        // data/boarding_points.json already has a boarding point for route J01,
-        // outbound, at City Hall.
-        $this->from('/admin/routes/route-j01/editor')
-            ->post('/admin/routes/route-j01/points', [
-                'point_type' => 'boarding',
-                'direction' => 'outbound',
-                'landmark_id' => 'city-hall',
-                'name' => 'Second boarding point at City Hall',
-                'lat' => 11.2442,
-                'lng' => 125.0038,
-            ])
-            ->assertSessionHasErrors('landmark_id');
-    }
-
-    public function test_a_placed_point_can_be_removed_from_the_editor(): void
-    {
-        $this->signInAs();
-
-        $this->post('/admin/routes/route-j01/points', [
-            'point_type' => 'dropoff',
-            'direction' => 'outbound',
-            'landmark_id' => 'sagkahan',
-            'name' => 'Temporary drop-off',
-            'lat' => 11.2320,
-            'lng' => 125.0060,
-        ])->assertRedirect();
-
-        $point = collect(app(TransportationDataProvider::class)->dropoffPoints())
-            ->first(fn (array $item) => ($item['landmark_id'] ?? null) === 'sagkahan'
-                && ($item['direction'] ?? null) === 'outbound'
-                && ($item['route_id'] ?? null) === 'route-j01');
-
-        $this->assertNotNull($point);
-
-        $this->delete('/admin/routes/route-j01/points/dropoff/'.$point['id'])->assertRedirect();
-
-        $stillThere = collect(app(TransportationDataProvider::class)->dropoffPoints())
-            ->firstWhere('id', $point['id']);
-
-        $this->assertNull($stillThere);
-    }
-
-    public function test_the_commuter_planner_uses_the_clicked_point_coordinates(): void
-    {
-        $this->signInAs();
-
-        $this->post('/admin/routes/route-j01/points', [
-            'point_type' => 'boarding',
-            'direction' => 'outbound',
-            'landmark_id' => 'nula-nula',
-            'name' => 'Nula-Nula curbside shed',
-            'lat' => 11.2382,
-            'lng' => 124.9995,
-        ])->assertRedirect();
-
-        $response = $this->postJson('/api/journeys', [
-            'origin_id' => 'nula-nula',
-            'destination_id' => 'robinsons-marasbaras',
-            'at' => '2026-12-02 10:30',
-        ])->assertOk();
-
-        $legs = collect($response->json('journeys'))->flatMap(fn (array $journey) => $journey['legs']);
-        $j01 = $legs->first(fn (array $leg) => ($leg['route']['code'] ?? null) === 'J01');
-
-        $this->assertNotNull($j01);
-        $this->assertEqualsWithDelta(11.2382, (float) $j01['board']['boarding_point']['lat'], 0.000001);
-        $this->assertEqualsWithDelta(124.9995, (float) $j01['board']['boarding_point']['lng'], 0.000001);
+            ->assertDontSee('Boarding and drop-off points')
+            ->assertDontSee('Place boarding point')
+            ->assertDontSee('Place drop-off point');
     }
 
     public function test_stop_order_can_be_reordered_and_is_saved_in_that_order(): void
@@ -730,19 +679,4 @@ class AdminRouteEditingTest extends TestCase
             ->assertSee('Copied from var-j03-draft');
     }
 
-    public function test_point_coordinates_outside_the_city_are_rejected(): void
-    {
-        $this->signInAs();
-
-        $this->from('/admin/routes/route-j01/editor')
-            ->post('/admin/routes/route-j01/points', [
-                'point_type' => 'boarding',
-                'direction' => 'outbound',
-                'landmark_id' => 'sagkahan',
-                'name' => 'Wrong place',
-                'lat' => 14.5995,
-                'lng' => 120.9842,
-            ])
-            ->assertSessionHasErrors(['lat', 'lng']);
-    }
 }

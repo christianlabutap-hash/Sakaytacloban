@@ -15,14 +15,12 @@ use App\Http\Controllers\Admin\AdminDataController;
 use App\Http\Controllers\Admin\AdminFareController;
 use App\Http\Controllers\Admin\AdminHistoryController;
 use App\Http\Controllers\Admin\AdminLandmarkController;
-use App\Http\Controllers\Admin\AdminLoadingPointController;
 use App\Http\Controllers\Admin\AdminMapController;
 use App\Http\Controllers\Admin\AdminMapEditorController;
 use App\Http\Controllers\Admin\AdminRerouteController;
 use App\Http\Controllers\Admin\AdminRestrictionController;
 use App\Http\Controllers\Admin\AdminRouteController;
 use App\Http\Controllers\Admin\AdminScheduleController;
-use App\Http\Controllers\Admin\AdminStopController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\PlannerController;
 use App\Http\Controllers\PublicRouteController;
@@ -61,14 +59,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->parameters(['routes' => 'route'])
             ->except(['show', 'destroy']);
 
-        Route::get('map', [AdminMapController::class, 'index'])->name('map.index');
+        // The old Map routes page is now part of Route management. Keep the URL
+        // as a redirect so existing bookmarks and links continue to work.
+        Route::get('map', fn () => redirect()->route('admin.routes.index', array_filter([
+            'vehicle' => request()->query('vehicle'),
+        ])))->name('map.index');
 
         Route::get('routes/{route}/editor', [AdminMapEditorController::class, 'edit'])->name('routes.editor');
         Route::post('routes/{route}/geometry', [AdminMapEditorController::class, 'save'])->name('routes.geometry');
         Route::post('routes/{route}/variants', [AdminMapEditorController::class, 'storeVariant'])->name('routes.variants.store');
         Route::post('routes/{route}/variants/{variant}/duplicate', [AdminMapEditorController::class, 'duplicateVariant'])->name('routes.variants.duplicate');
-        Route::post('routes/{route}/points', [AdminMapEditorController::class, 'storePoint'])->name('routes.points.store');
-        Route::delete('routes/{route}/points/{type}/{point}', [AdminMapEditorController::class, 'destroyPoint'])->name('routes.points.destroy');
         Route::post('routes/{route}/status', [AdminRouteController::class, 'changeStatus'])
             ->middleware('admin.role:administrator,tomeco_publisher')
             ->name('routes.status');
@@ -77,16 +77,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('routes/{route}/import', [AdminDataController::class, 'importRoute'])->name('routes.import');
 
         Route::post('snapping/match', [AdminMapEditorController::class, 'snap'])->name('snapping.match');
-
-        Route::resource('stops', AdminStopController::class)
-            ->parameters(['stops' => 'stop'])
-            ->except(['show', 'create', 'edit', 'update', 'destroy']);
-
-        Route::delete('stops/{type}/{stop}', [AdminStopController::class, 'destroy'])->name('stops.remove');
-
-        Route::resource('loading-points', AdminLoadingPointController::class)
-            ->parameters(['loading-points' => 'loadingPoint'])
-            ->except(['show', 'create', 'edit', 'update']);
 
         Route::resource('landmarks', AdminLandmarkController::class)
             ->parameters(['landmarks' => 'landmark'])
@@ -107,6 +97,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('reroutes', AdminRerouteController::class)
             ->parameters(['reroutes' => 'reroute'])
             ->except(['show', 'create', 'edit']);
+
+        Route::post('reroutes/{reroute}/status', [AdminRerouteController::class, 'changeStatus'])
+            ->name('reroutes.status');
 
         Route::get('history', [AdminHistoryController::class, 'index'])->name('history.index');
         Route::get('data', [AdminDataController::class, 'index'])->name('data.index');

@@ -1,9 +1,10 @@
 /*
  * Commuter planner bootstrap.
  *
- * Responsibilities: read the server-injected configuration, wire the search
- * fields, request GPS only on demand, call /api/journeys, and coordinate the
- * result list, detail panel and map.
+ * Responsibilities: read the server-injected configuration, turn map taps into
+ * origin/destination pins, name them from saved landmarks or reverse geocoding,
+ * request GPS only on demand, call /api/journeys, and coordinate the result
+ * list, detail panel and map.
  */
 (function () {
     'use strict';
@@ -18,10 +19,6 @@
     var landmarks = config.landmarks || [];
 
     var form = document.getElementById('journey-form');
-    var originInput = document.getElementById('origin-input');
-    var originId = document.getElementById('origin-id');
-    var destinationInput = document.getElementById('destination-input');
-    var destinationId = document.getElementById('destination-id');
     var categoryInput = document.getElementById('category');
     var atInput = document.getElementById('at');
     var planButton = document.getElementById('plan-button');
@@ -32,25 +29,31 @@
     var sortBar = document.getElementById('journey-sort');
     var currentResults = null;
     var locationButton = document.getElementById('use-location');
-    var pinButton = document.getElementById('pin-location');
-    var destinationPinButton = document.getElementById('pin-destination');
-    var originLatInput = document.getElementById('origin-lat');
-    var originLngInput = document.getElementById('origin-lng');
-    var destinationLatInput = document.getElementById('destination-lat');
-    var destinationLngInput = document.getElementById('destination-lng');
+    var originCard = document.getElementById('origin-card');
+    var destinationCard = document.getElementById('destination-card');
+    var originValue = document.getElementById('origin-value');
+    var originDetail = document.getElementById('origin-detail');
+    var destinationValue = document.getElementById('destination-value');
+    var destinationDetail = document.getElementById('destination-detail');
+    var resetButton = document.getElementById('reset-trip');
     var originPin = null;
     var destinationPin = null;
-    // Which end the commuter is picking on the map, or null when not pinning.
+    // Which end the next map tap sets, or null to use the default flow.
     var pinning = null;
+    // Readable name for each chosen point, once it has been resolved.
+    var originPlace = null;
+    var destinationPlace = null;
+    // Pair from the last search, so automatic planning does not repeat it.
+    var lastAutoPlanKey = '';
+    // Increments per search so a slow, older response cannot paint over a newer one.
+    var requestId = 0;
+
+    // A tap this close to a saved landmark simply uses the landmark's name.
+    var LANDMARK_MATCH_METRES = 60;
 
     if (!form || !resultsBox || !detailBox) {
         return;
     }
-
-    Sakay.Search.buildDatalist(landmarks, document.getElementById('landmark-options'));
-
-    var originSearch = Sakay.Search.bind(originInput, originId, landmarks);
-    var destinationSearch = Sakay.Search.bind(destinationInput, destinationId, landmarks);
 
     var mapView = null;
     if (window.L && document.getElementById('journey-map')) {
@@ -59,6 +62,18 @@
             lng: config.mapCenter.lng,
             zoom: config.mapZoom
         });
+
+        // Saved landmarks are drawn as optional dots for orientation, never as
+        // the only places a commuter may pick.
+        if (typeof mapView.setLandmarks === 'function') {
+            mapView.setLandmarks(landmarks);
+        }
+
+        // Route signage comes from the existing route records, so the map shows
+        // which jeepney or multicab runs each path before a search begins.
+        if (typeof mapView.setRouteNetwork === 'function') {
+            mapView.setRouteNetwork(config.network || []);
+        }
     }
 
     /** Show a status line above the results (state drives its styling). */
@@ -94,175 +109,346 @@
         });
     }
 
-    /** Remove a map pin and its hidden coordinate fields for one end. */
-    function clearPin(target) {
+    /** Readable distance for hints. */
+    function metresLabel(metres) {
+        return metres >= 1000
+            ? (metres / 1000).toFixed(1) + ' km'
+            : Math.round(metres) + ' m';
+    }
+
+    /** Place name usable in a status line, ignoring the loading placeholder. */
+    function placeName(place) {
+        return place && place.name && place.name !== 'Locating…' ? place.name : 'your pinned point';
+    }
+
+    /** "About 120 m from City Hall", or '' when the data has no landmarks. */
+    function landmarkHint(lat, lng) {
+        var nearest = Sakay.Location.nearest(lat, lng, landmarks);
+
+        return nearest
+            ? 'About ' + metresLabel(nearest.metres) + ' from ' + nearest.landmark.name
+            : '';
+    }
+
+    /** Paint both endpoint cards from the stored place names. */
+    function renderPlaces() {
+        originValue.textContent = originPlace && originPlace.name ? originPlace.name : 'Not set yet';
+        originDetail.textContent = originPlace && originPlace.detail ? originPlace.detail : '';
+
+        destinationValue.textContent = destinationPlace && destinationPlace.name
+            ? destinationPlace.name
+            : (destinationPin ? 'Pinned location' : 'Tap the map to choose');
+        destinationDetail.textContent = destinationPlace && destinationPlace.detail
+            ? destinationPlace.detail
+            : '';
+    }
+
+    /** Store and show the readable name of one endpoint. */
+    function setPlace(target, place) {
         if (target === 'origin') {
-            originPin = null;
-
-            if (originLatInput) {
-                originLatInput.value = '';
-            }
-            if (originLngInput) {
-                originLngInput.value = '';
-            }
-
-            return;
+            originPlace = place;
+        } else {
+            destinationPlace = place;
         }
 
-        destinationPin = null;
-
-        if (destinationLatInput) {
-            destinationLatInput.value = '';
-        }
-        if (destinationLngInput) {
-            destinationLngInput.value = '';
-        }
+        renderPlaces();
     }
 
     /**
-     * Store a pin, update its hidden inputs, draw it on the map and label the
-     * accuracy when the point came from GPS.
+     * Name a tapped point: the nearest saved landmark when the tap lands on it,
+     * otherwise the reverse-geocoded address, with a landmark-relative hint as
+     * the offline fallback.
      */
-    function setPin(target, lat, lng, accuracy, focus) {
-        var isOrigin = target === 'origin';
+    function describePlace(target, lat, lng) {
+        var nearest = Sakay.Location.nearest(lat, lng, landmarks);
+
+        if (nearest && nearest.metres <= LANDMARK_MATCH_METRES) {
+            setPlace(target, { name: nearest.landmark.name, detail: 'Saved landmark' });
+            return;
+        }
+
+        setPlace(target, {
+            name: 'Locating…',
+            detail: nearest ? 'About ' + metresLabel(nearest.metres) + ' from ' + nearest.landmark.name : ''
+        });
+
+        if (!window.Sakay || !Sakay.Geocode) {
+            setPlace(target, { name: 'Pinned location', detail: landmarkHint(lat, lng) });
+            return;
+        }
+
+        Sakay.Geocode.reverse(lat, lng).then(function (place) {
+            // The commuter may have tapped somewhere else while this ran.
+            var current = target === 'origin' ? originPin : destinationPin;
+
+            if (!current || current.lat !== lat || current.lng !== lng) {
+                return;
+            }
+
+            if (place && place.name) {
+                setPlace(target, { name: place.name, detail: place.detail || landmarkHint(lat, lng) });
+            } else {
+                setPlace(target, { name: 'Pinned location', detail: landmarkHint(lat, lng) });
+            }
+        });
+    }
+
+    /** Draw one endpoint pin, keeping drag updates wired to the state. */
+    function drawPin(target, focus) {
+        if (!mapView) {
+            return;
+        }
+
+        var pin = target === 'origin' ? originPin : destinationPin;
+
+        if (!pin) {
+            return;
+        }
+
+        mapView.showPin(
+            pin.lat,
+            pin.lng,
+            (target === 'origin' ? 'Starting point' : 'Destination') +
+                (pin.accuracy ? ' · accurate to about ' + Math.round(pin.accuracy) + ' m' : ''),
+            target,
+            focus === true,
+            function (lat, lng) {
+                movePin(target, lat, lng);
+            }
+        );
+    }
+
+    /**
+     * Store a point for one end, label it, draw its pin and schedule a search.
+     * `knownName` skips reverse geocoding when the name is already known, as
+     * with old landmark links.
+     */
+    function setPin(target, lat, lng, accuracy, focus, knownName) {
         var pin = {
             lat: Number(lat.toFixed(6)),
             lng: Number(lng.toFixed(6)),
             accuracy: accuracy || null
         };
-        var idInput = isOrigin ? originId : destinationId;
-        var textInput = isOrigin ? originInput : destinationInput;
-        var latInput = isOrigin ? originLatInput : destinationLatInput;
-        var lngInput = isOrigin ? originLngInput : destinationLngInput;
-        var nearest = Sakay.Location.nearest(pin.lat, pin.lng, landmarks);
 
-        if (isOrigin) {
+        if (target === 'origin') {
             originPin = pin;
         } else {
             destinationPin = pin;
         }
 
-        if (idInput) {
-            idInput.value = '';
-        }
-        if (textInput) {
-            textInput.value = isOrigin ? 'Pinned starting spot' : 'Pinned destination';
-        }
-        if (latInput) {
-            latInput.value = String(pin.lat);
-        }
-        if (lngInput) {
-            lngInput.value = String(pin.lng);
+        drawPin(target, focus);
+
+        if (knownName) {
+            setPlace(target, { name: knownName, detail: 'Saved landmark' });
+        } else {
+            describePlace(target, pin.lat, pin.lng);
         }
 
-        if (mapView) {
-            mapView.showPin(pin.lat, pin.lng,
-                (isOrigin ? 'Your pinned starting spot' : 'Your pinned destination') +
-                (nearest ? ' — about ' + Math.round(nearest.metres) + ' m from ' + nearest.landmark.name : ''),
-                target,
-                focus);
+        if (originPin && destinationPin) {
+            setStatus('Finding routes…', 'loading');
+        } else {
+            setStatus((target === 'origin' ? 'Starting point' : 'Destination') + ' set. ' +
+                'Now tap the map where you want to ' + (target === 'origin' ? 'go.' : 'start.'), '');
         }
 
-        setStatus((isOrigin ? 'Starting spot' : 'Destination spot') + ' pinned' +
-            (nearest ? ' about ' + Math.round(nearest.metres) + ' m from ' + nearest.landmark.name : '') +
-            '. The planner will guide you to the nearest ' +
-            (isOrigin ? 'loading' : 'unloading') + ' point on a route. Set the other end, then press Show me the way.', '');
+        scheduleAutoPlan();
     }
 
-    if (originInput) {
-        originInput.addEventListener('input', function () {
-            if (originPin) {
-                clearPin('origin');
-            }
-        });
+    /**
+     * Keep pin state and the label in step after the commuter drags a pin.
+     * The marker is already where it belongs, so it is not redrawn.
+     */
+    function movePin(target, lat, lng) {
+        var pin = {
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            accuracy: null
+        };
+
+        if (target === 'origin') {
+            originPin = pin;
+        } else {
+            destinationPin = pin;
+        }
+
+        describePlace(target, pin.lat, pin.lng);
+
+        var nearest = Sakay.Location.nearest(pin.lat, pin.lng, landmarks);
+
+        setStatus((target === 'origin' ? 'Starting point' : 'Destination') + ' moved' +
+            (nearest ? ' about ' + metresLabel(nearest.metres) + ' from ' + nearest.landmark.name : '') +
+            '. Updating routes…', '');
+
+        scheduleAutoPlan();
     }
 
-    if (destinationInput) {
-        destinationInput.addEventListener('input', function () {
-            if (destinationPin) {
-                clearPin('destination');
-            }
-        });
+    /** Clear both endpoints, the drawn route and every result. */
+    function resetTrip() {
+        clearPin('origin');
+        clearPin('destination');
+
+        if (mapView && typeof mapView.clear === 'function') {
+            mapView.clear();
+        }
+
+        pinning = null;
+        refreshArmedState();
+        currentResults = null;
+        lastAutoPlanKey = '';
+        // Invalidate any search still in flight so it cannot repaint results.
+        requestId++;
+
+        resultsBox.innerHTML = '';
+        detailBox.innerHTML = '';
+
+        if (sortBar) {
+            sortBar.hidden = true;
+        }
+
+        renderNotices([]);
+        setStatus('Map cleared. Tap the map to set your starting point.', '');
+    }
+
+    /** Remove one endpoint's pin and label. */
+    function clearPin(target) {
+        if (mapView && typeof mapView.removePin === 'function') {
+            mapView.removePin(target);
+        }
+
+        if (target === 'origin') {
+            originPin = null;
+            setPlace('origin', null);
+        } else {
+            destinationPin = null;
+            setPlace('destination', null);
+        }
+    }
+
+    /** Reflect which endpoint is armed for the next map tap. */
+    function refreshArmedState() {
+        if (originCard) {
+            originCard.classList.toggle('is-armed', pinning === 'origin');
+            originCard.setAttribute('aria-pressed', pinning === 'origin' ? 'true' : 'false');
+        }
+
+        if (destinationCard) {
+            destinationCard.classList.toggle('is-armed', pinning === 'destination');
+            destinationCard.setAttribute('aria-pressed', pinning === 'destination' ? 'true' : 'false');
+        }
+    }
+
+    /**
+     * Arm one endpoint so the next tap sets it. Tapping the armed card again
+     * cancels and returns to the default "tap sets the destination" flow.
+     */
+    function armEnd(target) {
+        pinning = pinning === target ? null : target;
+        refreshArmedState();
+
+        if (pinning) {
+            setStatus('Tap the map to set your ' +
+                (pinning === 'origin' ? 'starting point.' : 'destination.'), '');
+            collapsePlannerSheet();
+        } else {
+            setStatus('Tap the map to move your destination, or pick a card first.', '');
+        }
+    }
+
+    if (originCard) {
+        originCard.addEventListener('click', function () { armEnd('origin'); });
+    }
+
+    if (destinationCard) {
+        destinationCard.addEventListener('click', function () { armEnd('destination'); });
+    }
+
+    if (categoryInput) {
+        // A different passenger type changes the fare, so refresh the routes.
+        categoryInput.addEventListener('change', scheduleAutoPlan);
     }
 
     if (mapView && typeof mapView.onClick === 'function') {
         mapView.onClick(function (lat, lng) {
-            if (!pinning) {
-                return;
-            }
+            // First tap sets the start; every tap after that sets where the
+            // commuter is going, which is the end they change most often.
+            var target = pinning || (originPin ? 'destination' : 'origin');
 
-            var target = pinning;
             pinning = null;
-            setPin(target, lat, lng);
+            refreshArmedState();
+            setPin(target, lat, lng, null, false);
         });
     }
 
-    /** Wire an "use my location"-style button to request GPS for one end. */
-    function bindPinButton(button, target, prompt) {
-        if (!button) {
+    // A saved landmark is a shortcut when one is tapped, never a requirement.
+    if (mapView && typeof mapView.onLandmarkClick === 'function') {
+        mapView.onLandmarkClick(function (landmark) {
+            var target = pinning || (originPin ? 'destination' : 'origin');
+
+            pinning = null;
+            refreshArmedState();
+            setPin(target, landmark.lat, landmark.lng, null, false, landmark.name);
+        });
+    }
+
+    /**
+     * Identity of the current pair, so an automatic search only runs when the
+     * commuter actually changed one of the ends.
+     */
+    function journeyKey() {
+        if (!originPin || !destinationPin) {
+            return '';
+        }
+
+        // Category is part of the key: changing passenger type changes the fare.
+        return originPin.lat + ',' + originPin.lng + '>' +
+            destinationPin.lat + ',' + destinationPin.lng +
+            '|' + (categoryInput ? categoryInput.value : '');
+    }
+
+    var autoPlanTimer = null;
+
+    /** Plan once both ends are set, without making the commuter press a button. */
+    function autoPlan() {
+        var key = journeyKey();
+
+        if (key === '' || key === lastAutoPlanKey) {
             return;
         }
 
-        button.addEventListener('click', function () {
-            if (pinning === target) {
-                pinning = null;
-                setStatus('Pin cancelled. Choose a landmark or press the pin button again.', '');
-                return;
-            }
-
-            pinning = target;
-            setStatus(prompt, 'loading');
-            // Collapse the mobile sheet so the map is tappable; on desktop
-            // this is a no-op.
-            collapsePlannerSheet();
-        });
+        planJourney();
     }
 
-    bindPinButton(pinButton, 'origin',
-        'Tap the map where you are standing or waiting, even between stops. The planner will point you to the nearest loading point on a route to your destination.');
-    bindPinButton(destinationPinButton, 'destination',
-        'Tap the map where you are going, even between stops. The planner will drop you at the nearest unloading point and tell you how far to walk.');
+    /** Debounce the automatic search so typing or dragging settles first. */
+    function scheduleAutoPlan() {
+        window.clearTimeout(autoPlanTimer);
+        autoPlanTimer = window.setTimeout(autoPlan, 500);
+    }
 
-    // Swap both ends without discarding pins: text, hidden ids and coordinates
-    // move together so the next search uses exactly what the form shows.
+    // Swap both ends without asking the commuter to pick again.
     var swapEndpoints = document.getElementById('swap-endpoints');
     if (swapEndpoints) {
         swapEndpoints.addEventListener('click', function () {
-            var text = originInput.value;
-            originInput.value = destinationInput.value;
-            destinationInput.value = text;
-
-            var id = originId.value;
-            originId.value = destinationId.value;
-            destinationId.value = id;
-
-            if (originLatInput && destinationLatInput) {
-                var lat = originLatInput.value;
-                originLatInput.value = destinationLatInput.value;
-                destinationLatInput.value = lat;
-            }
-
-            if (originLngInput && destinationLngInput) {
-                var lng = originLngInput.value;
-                originLngInput.value = destinationLngInput.value;
-                destinationLngInput.value = lng;
-            }
-
             var pin = originPin;
             originPin = destinationPin;
             destinationPin = pin;
 
+            var place = originPlace;
+            originPlace = destinationPlace;
+            destinationPlace = place;
+
             if (mapView && typeof mapView.clearPins === 'function') {
                 mapView.clearPins();
-                if (originPin) {
-                    mapView.showPin(originPin.lat, originPin.lng, 'Your pinned starting spot', 'origin', false);
-                }
-                if (destinationPin) {
-                    mapView.showPin(destinationPin.lat, destinationPin.lng, 'Your pinned destination', 'destination', false);
-                }
             }
 
-            setStatus('Starting point and destination swapped. Press Show me the way to update the journey.', '');
+            drawPin('origin');
+            drawPin('destination');
+            renderPlaces();
+
+            setStatus(originPin && destinationPin
+                ? 'Starting point and destination swapped. Updating routes…'
+                : 'Ends swapped. Tap the map to set the missing point.', '');
+
+            scheduleAutoPlan();
         });
     }
 
@@ -316,33 +502,35 @@
     }
 
     /**
-     * Submit the form to /api/journeys and hand the response to the results
-     * renderer. Sends landmark ids when resolved, pins otherwise, and keeps
-     * the URL in sync so a search can be shared.
+     * Submit both picked coordinates to /api/journeys and hand the response to
+     * the results renderer. The backend resolves them to stops on routes that
+     * actually serve the points.
      */
     async function planJourney() {
-        var origin = originSearch.selected();
-        var destination = destinationSearch.selected();
-
-        if (!origin && !originPin) {
-            setStatus('Choose a starting point from the landmark list, or pin your spot on the map.', 'error');
-            originInput.focus();
+        if (!originPin) {
+            setStatus('Tap the map, or press “Use my location”, to set your starting point.', 'error');
             return;
         }
 
-        if (!destination && !destinationPin) {
-            setStatus('Choose a destination from the landmark list, or pin it on the map.', 'error');
-            destinationInput.focus();
+        if (!destinationPin) {
+            setStatus('Tap the map to set your destination.', 'error');
             return;
         }
 
-        if (origin && destination && origin.id === destination.id) {
+        if (Sakay.Location.haversineMetres(originPin.lat, originPin.lng,
+                destinationPin.lat, destinationPin.lng) < 25) {
             setStatus('Your starting point and destination are the same place.', 'error');
             return;
         }
 
-        setStatus('Finding journeys for ' + (origin ? origin.name : 'your pinned spot') +
-            ' → ' + (destination ? destination.name : 'your pinned destination') + '…', 'loading');
+        // Remember the pair now, so the debounced automatic search does not
+        // fire a duplicate request for the same ends.
+        lastAutoPlanKey = journeyKey();
+
+        var request = ++requestId;
+
+        setStatus('Finding journeys from ' + placeName(originPlace) +
+            ' to ' + placeName(destinationPlace) + '…', 'loading');
         planButton.disabled = true;
         if (window.Sakay && Sakay.RouteResults && typeof Sakay.RouteResults.renderSkeleton === 'function') {
             Sakay.RouteResults.renderSkeleton(resultsBox, 3);
@@ -352,23 +540,16 @@
         detailBox.innerHTML = '';
         renderNotices([]);
 
+        // Only coordinates are sent: the backend finds the nearest boarding
+        // and drop-off positions on routes passing the points, so saved
+        // landmarks are a convenience, never a requirement.
         var payload = {
-            category: categoryInput ? categoryInput.value : 'regular'
+            category: categoryInput ? categoryInput.value : 'regular',
+            origin_lat: originPin.lat,
+            origin_lng: originPin.lng,
+            destination_lat: destinationPin.lat,
+            destination_lng: destinationPin.lng
         };
-
-        if (origin) {
-            payload.origin_id = origin.id;
-        } else if (originPin) {
-            payload.origin_lat = originPin.lat;
-            payload.origin_lng = originPin.lng;
-        }
-
-        if (destination) {
-            payload.destination_id = destination.id;
-        } else if (destinationPin) {
-            payload.destination_lat = destinationPin.lat;
-            payload.destination_lng = destinationPin.lng;
-        }
 
         var at = currentJourneyTime();
         if (at) {
@@ -396,77 +577,31 @@
             }
 
             var data = await response.json();
+
+            if (request !== requestId) {
+                return;
+            }
+
             handleResults(data);
         } catch (error) {
-            setStatus(error.message || 'The planner could not complete this search. Please try again.', 'error');
-            renderNotices([]);
+            if (request === requestId) {
+                setStatus(error.message || 'The planner could not complete this search. Please try again.', 'error');
+                renderNotices([]);
+            }
         } finally {
-            planButton.disabled = false;
-        }
-    }
-
-    // Show the straight-line walk from each pin to the stop it resolved to.
-    // The line is dashed and the popup calls it an estimate; no walking path is
-    // invented because the app has no pedestrian routing data.
-    /** Draw walking hints from each resolved pin to its stop. */
-    function drawPinWalks(context) {
-        if (!mapView || !context) {
-            return;
-        }
-
-        [context.origin_pin, context.destination_pin].forEach(function (pin) {
-            if (!pin || typeof pin.lat !== 'number' || typeof pin.lng !== 'number') {
-                return;
+            if (request === requestId) {
+                planButton.disabled = false;
             }
-            if (pin.stop_lat === null || pin.stop_lng === null || pin.stop_lat === undefined || pin.stop_lng === undefined) {
-                return;
-            }
-
-            mapView.showWalkHint(
-                pin.lat,
-                pin.lng,
-                Number(pin.stop_lat),
-                Number(pin.stop_lng),
-                pin.walk_metres
-            );
-        });
-    }
-
-    // Keep the address bar in step with the planned trip so a phone user can
-    // share or reopen the same landmark-to-landmark (or pinned) search.
-    /** Reflect the current origin/destination/category/time in the address bar. */
-    function syncUrl(data) {
-        if (!window.history || typeof window.history.replaceState !== 'function') {
-            return;
         }
-
-        var context = (data && data.context) || {};
-        var params = new URLSearchParams();
-
-        if (context.origin_pin) {
-            params.set('origin_lat', context.origin_pin.lat);
-            params.set('origin_lng', context.origin_pin.lng);
-        } else if (context.origin && context.origin.id) {
-            params.set('origin', context.origin.id);
-        }
-
-        if (context.destination_pin) {
-            params.set('destination_lat', context.destination_pin.lat);
-            params.set('destination_lng', context.destination_pin.lng);
-        } else if (context.destination && context.destination.id) {
-            params.set('destination', context.destination.id);
-        }
-
-        var query = params.toString();
-        window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : ''));
     }
 
     /** Show one journey in the detail panel and on the map. */
     function showJourney(journey, initial) {
         Sakay.RouteResults.renderDetail(journey, detailBox);
         if (mapView) {
-            mapView.showJourney(journey);
-            drawPinWalks((currentResults && currentResults.context) || {});
+            // Passing every option lets the map keep the other journeys as
+            // muted context while this one is highlighted.
+            mapView.showJourney(journey, currentResults ? currentResults.journeys : null);
         }
 
         // On a phone the detail sits below the results, so bring it into view
@@ -534,8 +669,15 @@
             } else {
                 resultsBox.innerHTML = '';
             }
+            // Keep the pins: the commuter may want to drag one and retry,
+            // and the friendly message is easier to act on with both ends
+            // still visible on the map.
             if (mapView) {
-                mapView.clear();
+                if (typeof mapView.clearJourney === 'function') {
+                    mapView.clearJourney();
+                } else {
+                    mapView.clear();
+                }
             }
             return;
         }
@@ -548,12 +690,13 @@
 
         var count = data.journeys.length;
         var timeLabel = data.context ? data.context.at_label : '';
+        var transfers = (data.journeys[0].transfers || []).length;
         var label = data.journeys[0].type === 'transfer'
-            ? 'transfer journey (A → B → C)'
-            : 'direct journey (A → B)';
+            ? 'journey with ' + transfers + ' transfer' + (transfers === 1 ? '' : 's')
+            : 'direct journey';
 
         setStatus('Showing ' + count + ' ' + (count === 1 ? 'option' : 'options') +
-            ' as a ' + label + ' for ' + timeLabel + '. ' + (data.data_label || ''), '');
+            ' for ' + timeLabel + ' as a ' + label + '. ' + (data.data_label || ''), '');
 
         currentResults = data;
 
@@ -570,8 +713,7 @@
         if (selected) {
             Sakay.RouteResults.renderDetail(selected, detailBox);
             if (mapView) {
-                mapView.showJourney(selected);
-                drawPinWalks(data.context);
+                mapView.showJourney(selected, data.journeys);
             }
         }
 
@@ -579,31 +721,30 @@
             var showedPin = false;
 
             if (data.context.origin_pin) {
-                var originLoading = data.context.origin_pin.loading_point;
                 mapView.showPin(
                     data.context.origin_pin.lat,
                     data.context.origin_pin.lng,
                     'Your pinned spot — walk about ' + (data.context.origin_pin.walk_metres || 0) +
-                        ' m to ' + (originLoading && originLoading.name ? 'the loading point at ' + originLoading.name :
-                            (data.context.origin_pin.stop_name || 'the nearest stop')),
+                        ' m to ' + (data.context.origin_pin.access_name ||
+                            data.context.origin_pin.stop_name || 'the boarding position'),
                     'origin',
-                    false
+                    false,
+                    function (lat, lng) { movePin('origin', lat, lng); }
                 );
                 showedPin = true;
             }
 
             if (data.context.destination_pin) {
-                var destinationUnloading = data.context.destination_pin.loading_point;
                 mapView.showPin(
                     data.context.destination_pin.lat,
                     data.context.destination_pin.lng,
-                    'Your pinned destination — ' +
-                        (destinationUnloading && destinationUnloading.name
-                            ? 'get off at the unloading point ' + destinationUnloading.name + ' and'
-                            : 'get off at ' + (data.context.destination_pin.stop_name || 'the nearest stop') + ' and') +
-                        ' walk about ' + (data.context.destination_pin.walk_metres || 0) + ' m',
+                    'Your pinned destination — get off at ' +
+                        (data.context.destination_pin.access_name ||
+                            data.context.destination_pin.stop_name || 'the drop-off position') +
+                        ' and walk about ' + (data.context.destination_pin.walk_metres || 0) + ' m',
                     'destination',
-                    false
+                    false,
+                    function (lat, lng) { movePin('destination', lat, lng); }
                 );
                 showedPin = true;
             }
@@ -613,7 +754,6 @@
             }
         }
 
-        syncUrl(data);
     }
 
     form.addEventListener('submit', function (event) {
@@ -628,7 +768,7 @@
 
             try {
                 var position = await Sakay.Location.request();
-                setPin('origin', position.lat, position.lng, position.accuracy);
+                setPin('origin', position.lat, position.lng, position.accuracy, true);
             } catch (error) {
                 setStatus(error.message, 'error');
             } finally {
@@ -649,13 +789,7 @@
             fit.addEventListener('click', function () { mapView.fitJourney(); });
         }
         if (clearMap) {
-            clearMap.addEventListener('click', function () {
-                mapView.clear();
-                resultsBox.innerHTML = '';
-                detailBox.innerHTML = '';
-                renderNotices([]);
-                setStatus('Map cleared. Plan a journey to see it again.', '');
-            });
+            clearMap.addEventListener('click', resetTrip);
         }
 
         Array.prototype.forEach.call(document.querySelectorAll('[data-layer]'), function (checkbox) {
@@ -665,46 +799,53 @@
         });
     }
 
-    // Deep links: /plan?origin=city-hall&destination=vg-subdivision
-    // Pinned ends travel as coordinates: origin_lat/origin_lng, destination_lat/destination_lng.
-    var params = new URLSearchParams(window.location.search);
-    var originParam = params.get('origin');
-    var destinationParam = params.get('destination');
+    if (resetButton) {
+        resetButton.addEventListener('click', resetTrip);
+    }
 
-    /** Read a query-string parameter by name (used to restore a shared search). */
+    // Deep links still work: old landmark links (/plan?origin=city-hall) are
+    // turned into pins at those landmarks, and coordinate links are restored
+    // directly. New trips are not written back to the URL, so raw coordinates
+    // never end up in a shared address.
+    var params = new URLSearchParams(window.location.search);
+
+    /** Read a query-string coordinate by name. */
     function coordinate(name) {
         var value = parseFloat(params.get(name));
         return isFinite(value) ? value : null;
     }
 
+    /** A landmark named by an old ?origin/?destination parameter. */
+    function landmarkParam(name) {
+        var id = params.get(name);
+
+        if (!id) {
+            return null;
+        }
+
+        return landmarks.find(function (item) { return item.id === id; }) || null;
+    }
+
+    var originLandmark = landmarkParam('origin');
+    var destinationLandmark = landmarkParam('destination');
     var originLatParam = coordinate('origin_lat');
     var originLngParam = coordinate('origin_lng');
     var destinationLatParam = coordinate('destination_lat');
     var destinationLngParam = coordinate('destination_lng');
-    var originFromPin = false;
-    var destinationFromPin = false;
 
-    if (originParam) {
-        var foundOrigin = landmarks.find(function (item) { return item.id === originParam; });
-        if (foundOrigin) {
-            originSearch.set(foundOrigin);
-        }
+    if (originLandmark) {
+        setPin('origin', originLandmark.lat, originLandmark.lng, null, false, originLandmark.name);
     } else if (originLatParam !== null && originLngParam !== null) {
         setPin('origin', originLatParam, originLngParam, null, false);
-        originFromPin = true;
     }
 
-    if (destinationParam) {
-        var foundDestination = landmarks.find(function (item) { return item.id === destinationParam; });
-        if (foundDestination) {
-            destinationSearch.set(foundDestination);
-        }
+    if (destinationLandmark) {
+        setPin('destination', destinationLandmark.lat, destinationLandmark.lng, null, false, destinationLandmark.name);
     } else if (destinationLatParam !== null && destinationLngParam !== null) {
         setPin('destination', destinationLatParam, destinationLngParam, null, false);
-        destinationFromPin = true;
     }
 
-    if ((originParam || originFromPin) && (destinationParam || destinationFromPin)) {
+    if (originPin && destinationPin) {
         planJourney();
     }
 })();

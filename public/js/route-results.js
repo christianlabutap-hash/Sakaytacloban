@@ -22,6 +22,19 @@ Sakay.RouteResults = (function () {
         return node;
     }
 
+    /** Sum the stored leg distances; never invent one when geometry is absent. */
+    function totalDistance(journey) {
+        return (journey.legs || []).reduce(function (sum, leg) {
+            return sum + Number(leg.distance_km || 0);
+        }, 0);
+    }
+
+    /** One term/description row for the trip summary list. */
+    function summaryRow(list, term, description) {
+        list.appendChild(element('dt', '', term));
+        list.appendChild(element('dd', '', description));
+    }
+
     /** Readable vehicle noun for result cards. */
     function vehicleLabel(vehicleType) {
         if (vehicleType === 'jeepney') {
@@ -54,8 +67,11 @@ Sakay.RouteResults = (function () {
             card.setAttribute('aria-label', 'Show journey ' + (index + 1));
 
             var top = element('div', 'journey-card__top');
-            top.appendChild(element('span', 'journey-card__type',
-                journey.type === 'transfer' ? 'Transfer journey · A → B → C' : 'Direct journey · A → B'));
+            var transferCount = (journey.transfers || []).length;
+            var typeLabel = journey.type === 'transfer'
+                ? 'Transfer journey · ' + transferCount + ' transfer' + (transferCount === 1 ? '' : 's')
+                : 'Direct journey';
+            top.appendChild(element('span', 'journey-card__type', typeLabel));
             top.appendChild(element('span', 'journey-card__fare journey-card__fare--primary', Sakay.Fare.summaryText(journey.fare)));
             card.appendChild(top);
 
@@ -63,18 +79,28 @@ Sakay.RouteResults = (function () {
 
             var path = element('div', 'journey-card__path');
             path.setAttribute('aria-hidden', 'true');
-            path.appendChild(element('span', 'journey-card__node journey-card__node--origin', 'A'));
-            if (journey.type === 'transfer') {
-                path.appendChild(element('span', 'journey-card__arrow', '→'));
-                path.appendChild(element('span', 'journey-card__node journey-card__node--transfer', 'B'));
-            }
-            path.appendChild(element('span', 'journey-card__arrow', '→'));
-            path.appendChild(element('span', 'journey-card__node journey-card__node--dest', journey.type === 'transfer' ? 'C' : 'B'));
+            (journey.markers || []).forEach(function (marker, markerIndex) {
+                if (markerIndex > 0) {
+                    path.appendChild(element('span', 'journey-card__arrow', '→'));
+                }
+
+                var modifier = marker.kind === 'transfer'
+                    ? 'journey-card__node--transfer'
+                    : marker.kind === 'destination'
+                        ? 'journey-card__node--dest'
+                        : 'journey-card__node--origin';
+
+                path.appendChild(element('span', 'journey-card__node ' + modifier, marker.label));
+            });
             card.appendChild(path);
 
             var meta = element('div', 'journey-card__meta');
             meta.appendChild(element('span', '', (journey.leg_count || 1) + (journey.leg_count === 1 ? ' vehicle' : ' vehicles')));
             meta.appendChild(element('span', '', (journey.estimated_minutes || 0) + ' min approx.'));
+            meta.appendChild(element('span', '', totalDistance(journey).toFixed(1) + ' km'));
+            if ((journey.walk_metres || 0) > 0) {
+                meta.appendChild(element('span', '', journey.walk_metres + ' m walk'));
+            }
             meta.appendChild(element('span', '', (journey.fare && journey.fare.available) ? journey.fare.category_label : 'Fare unavailable'));
             card.appendChild(meta);
 
@@ -135,10 +161,16 @@ Sakay.RouteResults = (function () {
         card.appendChild(element('p', '', 'Board: ' + boarding));
         card.appendChild(element('p', '', 'Get off: ' + dropoff));
 
-        var ride = 'Ride ' + (leg.stop_count || 0) + ' ' + ((leg.stop_count || 0) === 1 ? 'stop' : 'stops') +
-            ' · about ' + (leg.distance_km || 0) + ' km' +
-            (leg.schedule ? ' · ' + leg.schedule.name : '');
+        var ride = ((leg.stop_count || 0) > 0
+                ? 'Ride ' + leg.stop_count + ' ' + (leg.stop_count === 1 ? 'stop' : 'stops')
+                : 'Ride')
+            + ' · about ' + (leg.distance_km || 0) + ' km'
+            + (leg.schedule ? ' · ' + leg.schedule.name : '');
         card.appendChild(element('p', '', ride));
+
+        if ((leg.board.walk_metres || 0) > 0) {
+            card.appendChild(element('p', '', 'Walk about ' + leg.board.walk_metres + ' m to this boarding point.'));
+        }
 
         if (leg.reroute) {
             var reroute = element('p', '', 'Temporary reroute in effect to ' + (leg.reroute.end_at || 'a later date') +
@@ -171,16 +203,44 @@ Sakay.RouteResults = (function () {
 
         var legs = journey.legs || [];
 
+        // The two ends and the ride length, so the panel answers "where am I
+        // going and how far is it" without reading every leg.
+        if (legs.length) {
+            var firstLeg = legs[0];
+            var lastLeg = legs[legs.length - 1];
+            var summary = element('dl', 'trip-summary');
+
+            summaryRow(summary, 'From', firstLeg.board.landmark.name || 'Starting point');
+            summaryRow(summary, 'To', lastLeg.alight.landmark.name || 'Destination');
+            summaryRow(summary, 'Distance', totalDistance(journey).toFixed(1) + ' km');
+            summaryRow(summary, 'Route' + (legs.length > 1 ? 's' : ''),
+                legs.map(function (leg) { return leg.route.code; }).join(' → '));
+            summaryRow(summary, 'Transfers', String((journey.transfers || []).length));
+            if ((journey.walk_metres || 0) > 0) {
+                summaryRow(summary, 'Walking', journey.walk_metres + ' m (estimate)');
+            }
+
+            wrapper.appendChild(summary);
+        }
+
         legs.forEach(function (leg, index) {
             wrapper.appendChild(buildLegCard(leg, index, legs.length));
 
-            if (index < legs.length - 1 && journey.transfer) {
-                var transferName = journey.transfer.transfer_point
-                    ? journey.transfer.transfer_point.name
-                    : journey.transfer.landmark.name;
+            if (index < legs.length - 1) {
+                var transfer = (journey.transfers || [])[index] || journey.transfer;
 
-                wrapper.appendChild(element('div', 'transfer-strip',
-                    'Transfer required at ' + transferName + '. Leave the first vehicle and board the next route from the same area.'));
+                if (transfer) {
+                    var transferName = transfer.transfer_point
+                        ? transfer.transfer_point.name
+                        : transfer.landmark.name;
+                    var transferWalk = transfer.walk_metres || 0;
+
+                    wrapper.appendChild(element('div', 'transfer-strip',
+                        'Transfer at ' + transferName + '. '
+                        + (transferWalk > 15
+                            ? 'Walk about ' + transferWalk + ' m to the next route, then board there.'
+                            : 'Leave the first vehicle and board the next route from the same area.')));
+                }
             }
         });
 

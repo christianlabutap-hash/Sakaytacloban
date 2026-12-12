@@ -16,6 +16,9 @@ class JourneyInstructionService
      * destination. Distances are straight-line estimates, never measured
      * footpaths.
      *
+     * Boarding and alighting may be a recorded stop or any point along the
+     * route, so every name falls back to a plain description.
+     *
      * @param  array<string, mixed>  $journey
      * @return array<int, array{step: int, title: string, detail: string, kind: string}>
      */
@@ -26,18 +29,18 @@ class JourneyInstructionService
         $originPin = $journey['origin_pin'] ?? null;
 
         if ($originPin) {
-            $loadingPoint = $originPin['loading_point'] ?? null;
-            $loadingName = $loadingPoint['name'] ?? null;
-            $stopName = $originPin['stop_name'] ?? 'the nearest stop';
+            $accessName = $originPin['access_name'] ?? null;
+            $stopName = $originPin['stop_name'] ?? $accessName ?? 'your boarding point';
+            $accessLabel = $accessName ?: $stopName;
 
             $steps[] = [
                 'step' => 1,
                 'kind' => 'walk',
-                'title' => 'Walk to the loading point'.($loadingName ? ' at '.$loadingName : ' at '.$stopName),
+                'title' => 'Walk to your boarding point at '.$accessLabel,
                 'detail' => 'You pinned your spot about '.(int) ($originPin['walk_metres'] ?? 0)
-                    .' m (straight-line estimate) from '
-                    .($loadingName ? 'the loading point '.$loadingName.' near '.$stopName : $stopName)
-                    .'. Walk there and wait where the vehicle stops and loads passengers.',
+                    .' m (straight-line estimate) from '.$accessLabel
+                    .($accessName && $stopName !== $accessName ? ' near '.$stopName : '')
+                    .'. Walk there and wait where the vehicle stops to pick up passengers.',
             ];
         }
 
@@ -51,6 +54,7 @@ class JourneyInstructionService
 
             $boardName = $board['boarding_point']['name'] ?? $board['landmark']['name'] ?? 'the boarding area';
             $boardDescription = $board['boarding_point']['description'] ?? null;
+            $boardWalk = (int) ($board['walk_metres'] ?? 0);
 
             $steps[] = [
                 'step' => count($steps) + 1,
@@ -61,6 +65,7 @@ class JourneyInstructionService
                     .($boardDescription ? ' — '.$boardDescription : '')
                     .'. Look for the '.$vehicle.' signed '.($leg['route']['signage'] ?: $routeCode)
                     .($routeName !== '' ? ' ('.$routeName.')' : '').'.'
+                    .($boardWalk > 20 ? ' It is about '.$boardWalk.' m from your pinned spot.' : '')
                 ),
             ];
 
@@ -72,15 +77,18 @@ class JourneyInstructionService
                 'step' => count($steps) + 1,
                 'kind' => 'ride',
                 'title' => $isLast ? 'Ride until your destination' : 'Ride to the transfer point',
-                'detail' => 'Stay on board for '.$stopsAhead.' '.($stopsAhead === 1 ? 'stop' : 'stops')
+                'detail' => ($stopsAhead > 0
+                        ? 'Stay on board for '.$stopsAhead.' '.($stopsAhead === 1 ? 'stop' : 'stops')
+                        : 'Stay on board')
                     .' (about '.$distance.' km) and get off at '.$alightName.'.',
             ];
 
             if (! $isLast) {
-                $transfer = $journey['transfer'] ?? [];
+                $transfer = $journey['transfers'][$index] ?? $journey['transfer'] ?? [];
                 $nextCode = $legs[$index + 1]['route']['code'] ?? 'the next route';
                 $transferName = $transfer['landmark']['name'] ?? $alight['landmark']['name'] ?? 'the transfer point';
                 $transferNote = $transfer['transfer_point']['description'] ?? null;
+                $transferWalk = (int) ($transfer['walk_metres'] ?? 0);
 
                 $steps[] = [
                     'step' => count($steps) + 1,
@@ -88,7 +96,9 @@ class JourneyInstructionService
                     'title' => 'Transfer at '.$transferName,
                     'detail' => 'Leave the '.$vehicle.' at '.$alightName
                         .($transferNote ? ' ('.$transferNote.')' : '')
-                        .'. Then board route '.$nextCode.' from the same area.',
+                        .($transferWalk > 20
+                            ? '. Walk about '.$transferWalk.' m (straight-line estimate) to the boarding point for route '.$nextCode.'.'
+                            : '. Then board route '.$nextCode.' from the same stop or one beside it.'),
                 ];
             }
         }
@@ -96,8 +106,10 @@ class JourneyInstructionService
         if ($legs !== []) {
             $last = end($legs);
             $destinationName = $last['alight']['landmark']['name'] ?? 'your destination';
-            // A direct ride has markers A and B; a transfer journey adds C for the final drop-off.
-            $markerLabel = count($legs) === 1 ? 'B' : 'C';
+            $markers = $journey['markers'] ?? [];
+            // The destination marker is always the last one the planner drew.
+            $destinationMarker = $markers === [] ? null : end($markers);
+            $markerLabel = (string) ($destinationMarker['label'] ?? 'B');
             $steps[] = [
                 'step' => count($steps) + 1,
                 'kind' => 'arrive',
@@ -118,15 +130,14 @@ class JourneyInstructionService
                 ?? 'the drop-off point';
             $metres = (int) ($destinationPin['walk_metres'] ?? 0);
 
-            $unloadingPoint = $destinationPin['loading_point'] ?? null;
-            $unloadingName = $unloadingPoint['name'] ?? null;
+            $unloadingName = $destinationPin['access_name'] ?? null;
+            $dropLabel = $unloadingName ?: $stopName;
 
             $steps[] = [
                 'step' => count($steps) + 1,
                 'kind' => 'walk',
                 'title' => 'Walk to your pinned destination',
-                'detail' => 'From '.$stopName
-                    .($unloadingName ? ', at the unloading point '.$unloadingName : '')
+                'detail' => 'From '.$dropLabel
                     .', walk about '.$metres.' m (straight-line estimate) to the spot you pinned.'
                     .' The walking distance is an estimate, not a measured footpath.',
             ];

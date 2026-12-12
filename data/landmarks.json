@@ -1,1191 +1,144 @@
 {
-  "_schema": {
-    "purpose": "Named places that routes, stops, points and reroutes reference.",
-    "collection": "landmarks",
-    "fields": {
-      "id": "Slug id used by every reference.",
-      "name": "Display name.",
-      "barangay": "Barangay label, when known.",
-      "lat": "WGS84 latitude inside the Tacloban area.",
-      "lng": "WGS84 longitude inside the Tacloban area.",
-      "aliases": "Lowercase alternate names used by landmark search."
-    },
-    "notes": "Deletion is blocked while routes, stop orders, points or reroutes still reference the id."
-  },
     "_meta": {
-        "label": "SAMPLE DATA \u2013 NOT OFFICIAL TRANSPORTATION INFORMATION",
-        "note": "Sample landmark coordinates snapped to the nearest OpenStreetMap road so the map marker and route line agree. Names refer to real places; the curb-side position still requires field verification.",
-        "updated": "2026-12-03"
+        "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+        "note": "Stop coordinates are retained as landmarks so route stop order stays usable. Commuters are no longer limited to these points: they can board or alight anywhere along an active route.",
+        "updated": "2026-12-12"
     },
     "landmarks": [
+        {
+            "id": "robinson-north",
+            "name": "Robinson North",
+            "barangay": null,
+            "description": null,
+            "lat": 11.239882,
+            "lng": 124.987836,
+            "aliases": []
+        },
+        {
+            "id": "rtr-plaza",
+            "name": "RTR Plaza",
+            "barangay": null,
+            "description": null,
+            "lat": 11.243754,
+            "lng": 125.005069,
+            "aliases": []
+        },
         {
             "id": "city-hall",
             "name": "Tacloban City Hall",
             "barangay": "Downtown",
-            "lat": 11.243978,
-            "lng": 125.004089,
-            "aliases": [
-                "city hall",
-                "lunsod",
-                "tacloban city hall"
-            ]
+            "description": "Sample curbside spot on the City Hall frontage where jeepneys pick up passengers.",
+            "lat": 11.24411,
+            "lng": 125.00435,
+            "aliases": []
         },
         {
             "id": "plaza-rizal",
             "name": "Plaza Rizal",
             "barangay": "Downtown",
-            "lat": 11.243986,
-            "lng": 125.003252,
-            "aliases": [
-                "plaza",
-                "rizal park"
-            ]
+            "description": "Sample corner loading area beside Plaza Rizal.",
+            "lat": 11.24406,
+            "lng": 125.00342,
+            "aliases": []
         },
         {
             "id": "justice-romualdez",
-            "name": "Justice Romualdez Street",
+            "name": "Justice Romualdez",
             "barangay": "Downtown",
-            "lat": 11.245779,
-            "lng": 125.002438,
-            "aliases": [
-                "justice romualdez",
-                "romualdez st",
-                "downtown"
-            ]
+            "description": "Sample kerbside space used for both pick-up and drop-off along Justice Romualdez Street.",
+            "lat": 11.24582,
+            "lng": 125.00256,
+            "aliases": []
         },
         {
             "id": "real-st",
             "name": "Real Street",
             "barangay": "Downtown",
-            "lat": 11.244558,
-            "lng": 125.000881,
-            "aliases": [
-                "real st",
-                "real street"
-            ]
+            "description": "Sample morning loading area on Real Street.",
+            "lat": 11.24462,
+            "lng": 125.00096,
+            "aliases": []
         },
         {
             "id": "sto-nino-shrine",
-            "name": "Santo Ni\u00f1o Shrine",
+            "name": "Santo Niño Shrine",
             "barangay": "Downtown",
-            "lat": 11.245311,
-            "lng": 124.999448,
-            "aliases": [
-                "sto nino shrine",
-                "santo nino"
-            ]
+            "description": "Sample drop-off spot along the shrine frontage.",
+            "lat": 11.24536,
+            "lng": 124.99952,
+            "aliases": []
         },
         {
             "id": "abucay-terminal",
             "name": "Abucay Terminal",
             "barangay": "Abucay",
-            "lat": 11.241274,
-            "lng": 124.996594,
-            "aliases": [
-                "abucay",
-                "abucay terminal"
-            ]
+            "description": "Sample terminal bay used for both boarding and alighting.",
+            "lat": 11.2413,
+            "lng": 124.99668,
+            "aliases": []
         },
         {
             "id": "gaisano-central",
             "name": "Gaisano Central",
             "barangay": "Downtown",
-            "lat": 11.243311,
-            "lng": 124.997923,
-            "aliases": [
-                "gaisano",
-                "gaisano central"
-            ]
+            "description": "Sample pick-up point outside Gaisano Central.",
+            "lat": 11.24336,
+            "lng": 124.998,
+            "aliases": []
         },
         {
             "id": "nula-nula",
             "name": "Nula-Nula",
             "barangay": "Nula-Nula",
-            "lat": 11.237997,
-            "lng": 124.999398,
-            "aliases": [
-                "nula nula",
-                "nulatula"
-            ]
+            "description": "Sample roadside bay for both pick-up and drop-off.",
+            "lat": 11.23806,
+            "lng": 124.99944,
+            "aliases": []
         },
         {
             "id": "up-tacloban",
             "name": "UP Visayas Tacloban",
             "barangay": "Downtown",
-            "lat": 11.237171,
-            "lng": 125.004716,
-            "aliases": [
-                "up",
-                "up tacloban",
-                "university of the philippines"
-            ]
+            "description": "Sample student loading area outside the UP campus gate.",
+            "lat": 11.23723,
+            "lng": 125.00476,
+            "aliases": []
         },
         {
             "id": "sagkahan",
             "name": "Sagkahan",
             "barangay": "Sagkahan",
-            "lat": 11.2323,
-            "lng": 125.004308,
-            "aliases": [
-                "sagkahan",
-                "sagkahan district"
-            ]
+            "description": "Sample curbside bay on the Sagkahan main road.",
+            "lat": 11.23236,
+            "lng": 125.00436,
+            "aliases": []
         },
         {
             "id": "robinsons-marasbaras",
             "name": "Robinsons Place Marasbaras",
             "barangay": "Marasbaras",
-            "lat": 11.226393,
-            "lng": 125.004307,
-            "aliases": [
-                "robinsons",
-                "marasbaras",
-                "robinsons marasbaras"
-            ]
+            "description": "Sample drop-off spot at the Robinsons Marasbaras frontage.",
+            "lat": 11.22646,
+            "lng": 125.00436,
+            "aliases": []
         },
         {
             "id": "vg-subdivision",
             "name": "V&G Subdivision",
             "barangay": "V&G",
-            "lat": 11.221641,
-            "lng": 125.005418,
-            "aliases": [
-                "vg",
-                "v and g",
-                "vg subdivision"
-            ]
+            "description": "Sample drop-off point at the V&G subdivision entrance.",
+            "lat": 11.2217,
+            "lng": 125.00548,
+            "aliases": []
         },
         {
             "id": "tacloban-airport",
-            "name": "Tacloban Airport (DZR)",
+            "name": "Tacloban Airport",
             "barangay": "San Jose",
-            "lat": 11.227536,
-            "lng": 125.02606,
-            "aliases": [
-                "airport",
-                "dzr",
-                "daniel z. romualdez airport"
-            ]
-        },
-        {
-            "id": "san-jose",
-            "name": "San Jose",
-            "barangay": "San Jose",
-            "lat": 11.239796,
-            "lng": 124.993177,
-            "aliases": [
-                "san jose"
-            ]
-        },
-        {
-            "id": "caibaan",
-            "name": "Caibaan",
-            "barangay": "Caibaan",
-            "lat": 11.229018,
-            "lng": 124.986335,
-            "aliases": [
-                "caibaan"
-            ]
-        },
-        {
-            "id": "tacloban-city-convention-center",
-            "name": "Tacloban City Convention Center",
-            "barangay": "Sagkahan",
-            "lat": 11.221264,
-            "lng": 125.005074,
-            "aliases": [
-                "tacloban city convention center"
-            ]
-        },
-        {
-            "id": "tacloban-city-police-station",
-            "name": "Tacloban City Police Station",
-            "barangay": "Pampango",
-            "lat": 11.243802,
-            "lng": 125.007598,
-            "aliases": [
-                "tacloban city police station"
-            ]
-        },
-        {
-            "id": "bureau-of-fire-protection-tacloban-city",
-            "name": "Bureau of Fire Protection Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.243498,
-            "lng": 125.00624,
-            "aliases": [
-                "bureau of fire protection tacloban city"
-            ]
-        },
-        {
-            "id": "tacloban-city-post-office",
-            "name": "Tacloban City Post Office",
-            "barangay": "Downtown",
-            "lat": 11.247696,
-            "lng": 125.000787,
-            "aliases": [
-                "tacloban city post office"
-            ]
-        },
-        {
-            "id": "commission-on-elections-tacloban-city",
-            "name": "Commission on Elections Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.244077,
-            "lng": 125.006454,
-            "aliases": [
-                "commission on elections tacloban city"
-            ]
-        },
-        {
-            "id": "social-security-system-tacloban-city",
-            "name": "Social Security System Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.247952,
-            "lng": 125.005059,
-            "aliases": [
-                "social security system tacloban city"
-            ]
-        },
-        {
-            "id": "tacloban-city-health-office",
-            "name": "Tacloban City Health Office",
-            "barangay": "Pampango",
-            "lat": 11.243618,
-            "lng": 125.007038,
-            "aliases": [
-                "tacloban city health office"
-            ]
-        },
-        {
-            "id": "divine-word-hospital-tacloban",
-            "name": "Divine Word Hospital Tacloban",
-            "barangay": "Downtown",
-            "lat": 11.24109,
-            "lng": 125.000253,
-            "aliases": [
-                "divine word hospital tacloban"
-            ]
-        },
-        {
-            "id": "eastern-visayas-state-university",
-            "name": "Eastern Visayas State University",
-            "barangay": "Quarry",
-            "lat": 11.239233,
-            "lng": 124.99719,
-            "aliases": [
-                "eastern visayas state university"
-            ]
-        },
-        {
-            "id": "leyte-normal-university",
-            "name": "Leyte Normal University",
-            "barangay": "Pampango",
-            "lat": 11.237411,
-            "lng": 125.001926,
-            "aliases": [
-                "leyte normal university"
-            ]
-        },
-        {
-            "id": "leyte-national-high-school",
-            "name": "Leyte National High School",
-            "barangay": "Quarry",
-            "lat": 11.237256,
-            "lng": 124.99973,
-            "aliases": [
-                "leyte national high school"
-            ]
-        },
-        {
-            "id": "sagkahan-national-high-school",
-            "name": "Sagkahan National High School",
-            "barangay": "Sagkahan",
-            "lat": 11.21592,
-            "lng": 125.002511,
-            "aliases": [
-                "sagkahan national high school"
-            ]
-        },
-        {
-            "id": "holy-infant-college",
-            "name": "Holy Infant College",
-            "barangay": "Utap",
-            "lat": 11.230479,
-            "lng": 124.997353,
-            "aliases": [
-                "holy infant college"
-            ]
-        },
-        {
-            "id": "asian-development-foundation-college",
-            "name": "Asian Development Foundation College",
-            "barangay": "Pampango",
-            "lat": 11.241426,
-            "lng": 125.002919,
-            "aliases": [
-                "asian development foundation college"
-            ]
-        },
-        {
-            "id": "santo-ni-o-church-tacloban",
-            "name": "Santo Ni\u00f1o Church Tacloban",
-            "barangay": "Pampango",
-            "lat": 11.241137,
-            "lng": 125.005962,
-            "aliases": [
-                "santo ni o church tacloban"
-            ]
-        },
-        {
-            "id": "redemptorist-church-tacloban",
-            "name": "Redemptorist Church Tacloban",
-            "barangay": "Youngfield",
-            "lat": 11.232736,
-            "lng": 125.001394,
-            "aliases": [
-                "redemptorist church tacloban"
-            ]
-        },
-        {
-            "id": "iglesia-ni-cristo-tacloban-city",
-            "name": "Iglesia ni Cristo Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.249766,
-            "lng": 124.99312,
-            "aliases": [
-                "iglesia ni cristo tacloban city"
-            ]
-        },
-        {
-            "id": "st-joseph-parish-tacloban",
-            "name": "St. Joseph Parish Tacloban",
-            "barangay": "San Jose",
-            "lat": 11.207071,
-            "lng": 125.023214,
-            "aliases": [
-                "st joseph parish tacloban"
-            ]
-        },
-        {
-            "id": "gaisano-capital-tacloban",
-            "name": "Gaisano Capital Tacloban",
-            "barangay": "Downtown",
-            "lat": 11.246668,
-            "lng": 125.00048,
-            "aliases": [
-                "gaisano capital tacloban"
-            ]
-        },
-        {
-            "id": "metro-gaisano-tacloban",
-            "name": "Metro Gaisano Tacloban",
-            "barangay": "Youngfield",
-            "lat": 11.232403,
-            "lng": 125.003448,
-            "aliases": [
-                "metro gaisano tacloban"
-            ]
-        },
-        {
-            "id": "puregold-tacloban",
-            "name": "Puregold Tacloban",
-            "barangay": "Pampango",
-            "lat": 11.238731,
-            "lng": 125.004645,
-            "aliases": [
-                "puregold tacloban"
-            ]
-        },
-        {
-            "id": "tacloban-city-public-market",
-            "name": "Tacloban City Public Market",
-            "barangay": "San Jose",
-            "lat": 11.207753,
-            "lng": 125.022447,
-            "aliases": [
-                "tacloban city public market"
-            ]
-        },
-        {
-            "id": "justice-romualdez-street-tacloban",
-            "name": "Justice Romualdez Street Tacloban",
-            "barangay": "Downtown",
-            "lat": 11.243637,
-            "lng": 125.005074,
-            "aliases": [
-                "justice romualdez street tacloban"
-            ]
-        },
-        {
-            "id": "avenida-veteranos-tacloban",
-            "name": "Avenida Veteranos Tacloban",
-            "barangay": "Quarry",
-            "lat": 11.244208,
-            "lng": 124.997829,
-            "aliases": [
-                "avenida veteranos tacloban"
-            ]
-        },
-        {
-            "id": "p-zamora-street-tacloban",
-            "name": "P. Zamora Street Tacloban",
-            "barangay": "Pampango",
-            "lat": 11.242018,
-            "lng": 125.005576,
-            "aliases": [
-                "p zamora street tacloban"
-            ]
-        },
-        {
-            "id": "magsaysay-boulevard-tacloban",
-            "name": "Magsaysay Boulevard Tacloban",
-            "barangay": "Pampango",
-            "lat": 11.247246,
-            "lng": 125.009197,
-            "aliases": [
-                "magsaysay boulevard tacloban"
-            ]
-        },
-        {
-            "id": "daniel-z-romualdez-airport",
-            "name": "Daniel Z. Romualdez Airport",
-            "barangay": "San Jose",
-            "lat": 11.227536,
-            "lng": 125.02606,
-            "aliases": [
-                "daniel z romualdez airport"
-            ]
-        },
-        {
-            "id": "abucay-bus-terminal",
-            "name": "Abucay Bus Terminal",
-            "barangay": "Abucay",
-            "lat": 11.23859,
-            "lng": 124.987848,
-            "aliases": [
-                "abucay bus terminal"
-            ]
-        },
-        {
-            "id": "tacloban-new-bus-terminal",
-            "name": "Tacloban New Bus Terminal",
-            "barangay": "Abucay",
-            "lat": 11.239179,
-            "lng": 124.987766,
-            "aliases": [
-                "tacloban new bus terminal"
-            ]
-        },
-        {
-            "id": "port-of-tacloban",
-            "name": "Port of Tacloban",
-            "barangay": "Downtown",
-            "lat": 11.250054,
-            "lng": 125.00083,
-            "aliases": [
-                "port of tacloban"
-            ]
-        },
-        {
-            "id": "cancabato-bay",
-            "name": "Cancabato Bay",
-            "barangay": "",
-            "lat": 11.226341,
-            "lng": 125.020537,
-            "aliases": [
-                "cancabato bay"
-            ]
-        },
-        {
-            "id": "barangay-anibong-tacloban-city",
-            "name": "Barangay Anibong Tacloban City",
-            "barangay": "Anibong",
-            "lat": 11.257872,
-            "lng": 124.988043,
-            "aliases": [
-                "barangay anibong tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-abucay-tacloban-city",
-            "name": "Barangay Abucay Tacloban City",
-            "barangay": "Abucay",
-            "lat": 11.239041,
-            "lng": 124.986908,
-            "aliases": [
-                "barangay abucay tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-caibaan-tacloban-city",
-            "name": "Barangay Caibaan Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.215858,
-            "lng": 124.997375,
-            "aliases": [
-                "barangay caibaan tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-diit-tacloban-city",
-            "name": "Barangay Diit Tacloban City",
-            "barangay": "Diit",
-            "lat": 11.262465,
-            "lng": 124.965328,
-            "aliases": [
-                "barangay diit tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-sagkahan-tacloban-city",
-            "name": "Barangay Sagkahan Tacloban City",
-            "barangay": "Fatima Village",
-            "lat": 11.21566,
-            "lng": 125.003033,
-            "aliases": [
-                "barangay sagkahan tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-marasbaras-tacloban-city",
-            "name": "Barangay Marasbaras Tacloban City",
-            "barangay": "Fatima Village",
-            "lat": 11.206411,
-            "lng": 125.012475,
-            "aliases": [
-                "barangay marasbaras tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-1-tacloban-city",
-            "name": "Barangay 1 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.250529,
-            "lng": 125.002796,
-            "aliases": [
-                "barangay 1 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-2-tacloban-city",
-            "name": "Barangay 2 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.247857,
-            "lng": 125.006015,
-            "aliases": [
-                "barangay 2 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-3-tacloban-city",
-            "name": "Barangay 3 Tacloban City",
-            "barangay": "Nula-Tula",
-            "lat": 11.24914,
-            "lng": 124.972183,
-            "aliases": [
-                "barangay 3 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-5-tacloban-city",
-            "name": "Barangay 5 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.247195,
-            "lng": 125.003542,
-            "aliases": [
-                "barangay 5 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-6-tacloban-city",
-            "name": "Barangay 6 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.245199,
-            "lng": 125.005184,
-            "aliases": [
-                "barangay 6 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-7-tacloban-city",
-            "name": "Barangay 7 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.244167,
-            "lng": 125.003039,
-            "aliases": [
-                "barangay 7 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-8-tacloban-city",
-            "name": "Barangay 8 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.246885,
-            "lng": 125.002809,
-            "aliases": [
-                "barangay 8 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-9-tacloban-city",
-            "name": "Barangay 9 Tacloban City",
-            "barangay": "Utap",
-            "lat": 11.225934,
-            "lng": 124.990813,
-            "aliases": [
-                "barangay 9 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-10-tacloban-city",
-            "name": "Barangay 10 Tacloban City",
-            "barangay": "Barangay 10",
-            "lat": 11.233493,
-            "lng": 124.960569,
-            "aliases": [
-                "barangay 10 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-11-tacloban-city",
-            "name": "Barangay 11 Tacloban City",
-            "barangay": "Abucay",
-            "lat": 11.237863,
-            "lng": 124.986092,
-            "aliases": [
-                "barangay 11 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-14-tacloban-city",
-            "name": "Barangay 14 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.245879,
-            "lng": 125.002309,
-            "aliases": [
-                "barangay 14 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-15-tacloban-city",
-            "name": "Barangay 15 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.244607,
-            "lng": 125.003877,
-            "aliases": [
-                "barangay 15 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-16-tacloban-city",
-            "name": "Barangay 16 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.245865,
-            "lng": 125.000556,
-            "aliases": [
-                "barangay 16 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-17-tacloban-city",
-            "name": "Barangay 17 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.244301,
-            "lng": 125.001199,
-            "aliases": [
-                "barangay 17 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-18-tacloban-city",
-            "name": "Barangay 18 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.242972,
-            "lng": 125.003737,
-            "aliases": [
-                "barangay 18 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-19-tacloban-city",
-            "name": "Barangay 19 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.245075,
-            "lng": 124.999269,
-            "aliases": [
-                "barangay 19 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-20-tacloban-city",
-            "name": "Barangay 20 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.244254,
-            "lng": 125.001258,
-            "aliases": [
-                "barangay 20 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-21-tacloban-city",
-            "name": "Barangay 21 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.243056,
-            "lng": 125.001545,
-            "aliases": [
-                "barangay 21 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-22-tacloban-city",
-            "name": "Barangay 22 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.244151,
-            "lng": 124.998565,
-            "aliases": [
-                "barangay 22 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-23-tacloban-city",
-            "name": "Barangay 23 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.243573,
-            "lng": 125.000143,
-            "aliases": [
-                "barangay 23 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-24-tacloban-city",
-            "name": "Barangay 24 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.241469,
-            "lng": 125.001894,
-            "aliases": [
-                "barangay 24 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-25-tacloban-city",
-            "name": "Barangay 25 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.243444,
-            "lng": 125.008026,
-            "aliases": [
-                "barangay 25 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-26-tacloban-city",
-            "name": "Barangay 26 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.242957,
-            "lng": 125.004467,
-            "aliases": [
-                "barangay 26 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-28-tacloban-city",
-            "name": "Barangay 28 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.242048,
-            "lng": 125.003008,
-            "aliases": [
-                "barangay 28 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-29-tacloban-city",
-            "name": "Barangay 29 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.240895,
-            "lng": 125.004423,
-            "aliases": [
-                "barangay 29 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-30-tacloban-city",
-            "name": "Barangay 30 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.24081,
-            "lng": 125.004654,
-            "aliases": [
-                "barangay 30 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-31-tacloban-city",
-            "name": "Barangay 31 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.23936,
-            "lng": 125.005514,
-            "aliases": [
-                "barangay 31 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-32-tacloban-city",
-            "name": "Barangay 32 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.241119,
-            "lng": 125.002297,
-            "aliases": [
-                "barangay 32 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-33-tacloban-city",
-            "name": "Barangay 33 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.240518,
-            "lng": 125.003089,
-            "aliases": [
-                "barangay 33 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-34-tacloban-city",
-            "name": "Barangay 34 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.23926,
-            "lng": 125.003942,
-            "aliases": [
-                "barangay 34 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-35-tacloban-city",
-            "name": "Barangay 35 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.239239,
-            "lng": 125.004977,
-            "aliases": [
-                "barangay 35 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-36-tacloban-city",
-            "name": "Barangay 36 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.247019,
-            "lng": 124.995334,
-            "aliases": [
-                "barangay 36 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-37-tacloban-city",
-            "name": "Barangay 37 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.247617,
-            "lng": 124.995947,
-            "aliases": [
-                "barangay 37 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-38-tacloban-city",
-            "name": "Barangay 38 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.245747,
-            "lng": 124.99734,
-            "aliases": [
-                "barangay 38 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-39-tacloban-city",
-            "name": "Barangay 39 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.244931,
-            "lng": 124.996149,
-            "aliases": [
-                "barangay 39 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-40-tacloban-city",
-            "name": "Barangay 40 Tacloban City",
-            "barangay": "Downtown",
-            "lat": 11.245184,
-            "lng": 124.998602,
-            "aliases": [
-                "barangay 40 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-41-tacloban-city",
-            "name": "Barangay 41 Tacloban City",
-            "barangay": "Quarry",
-            "lat": 11.244942,
-            "lng": 124.998406,
-            "aliases": [
-                "barangay 41 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-42-tacloban-city",
-            "name": "Barangay 42 Tacloban City",
-            "barangay": "Quarry",
-            "lat": 11.244022,
-            "lng": 124.997317,
-            "aliases": [
-                "barangay 42 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-43-tacloban-city",
-            "name": "Barangay 43 Tacloban City",
-            "barangay": "Quarry",
-            "lat": 11.243199,
-            "lng": 124.997839,
-            "aliases": [
-                "barangay 43 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-44-tacloban-city",
-            "name": "Barangay 44 Tacloban City",
-            "barangay": "Quarry",
-            "lat": 11.240519,
-            "lng": 124.998251,
-            "aliases": [
-                "barangay 44 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-45-tacloban-city",
-            "name": "Barangay 45 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.239007,
-            "lng": 125.00116,
-            "aliases": [
-                "barangay 45 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-46-tacloban-city",
-            "name": "Barangay 46 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.239436,
-            "lng": 125.002206,
-            "aliases": [
-                "barangay 46 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-47-tacloban-city",
-            "name": "Barangay 47 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.238419,
-            "lng": 125.003191,
-            "aliases": [
-                "barangay 47 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-48-tacloban-city",
-            "name": "Barangay 48 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.238006,
-            "lng": 125.004194,
-            "aliases": [
-                "barangay 48 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-49-tacloban-city",
-            "name": "Barangay 49 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.234803,
-            "lng": 124.999631,
-            "aliases": [
-                "barangay 49 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-50-tacloban-city",
-            "name": "Barangay 50 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.237324,
-            "lng": 125.002917,
-            "aliases": [
-                "barangay 50 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-51-tacloban-city",
-            "name": "Barangay 51 Tacloban City",
-            "barangay": "Pampango",
-            "lat": 11.236606,
-            "lng": 125.004237,
-            "aliases": [
-                "barangay 51 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-52-tacloban-city",
-            "name": "Barangay 52 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.235581,
-            "lng": 125.003738,
-            "aliases": [
-                "barangay 52 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-53-tacloban-city",
-            "name": "Barangay 53 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.234279,
-            "lng": 125.001433,
-            "aliases": [
-                "barangay 53 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-54-tacloban-city",
-            "name": "Barangay 54 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.233322,
-            "lng": 125.00444,
-            "aliases": [
-                "barangay 54 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-55-tacloban-city",
-            "name": "Barangay 55 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.231294,
-            "lng": 125.001427,
-            "aliases": [
-                "barangay 55 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-56-tacloban-city",
-            "name": "Barangay 56 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.231038,
-            "lng": 125.002429,
-            "aliases": [
-                "barangay 56 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-57-tacloban-city",
-            "name": "Barangay 57 Tacloban City",
-            "barangay": "Youngfield",
-            "lat": 11.22842,
-            "lng": 124.999776,
-            "aliases": [
-                "barangay 57 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-58-tacloban-city",
-            "name": "Barangay 58 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.227641,
-            "lng": 125.002816,
-            "aliases": [
-                "barangay 58 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-59-tacloban-city",
-            "name": "Barangay 59 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.219937,
-            "lng": 124.997017,
-            "aliases": [
-                "barangay 59 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-60-tacloban-city",
-            "name": "Barangay 60 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.226492,
-            "lng": 125.001776,
-            "aliases": [
-                "barangay 60 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-61-tacloban-city",
-            "name": "Barangay 61 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.223406,
-            "lng": 125.003457,
-            "aliases": [
-                "barangay 61 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-62-tacloban-city",
-            "name": "Barangay 62 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.221849,
-            "lng": 125.001832,
-            "aliases": [
-                "barangay 62 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-63-tacloban-city",
-            "name": "Barangay 63 Tacloban City",
-            "barangay": "Sagkahan",
-            "lat": 11.218426,
-            "lng": 125.004381,
-            "aliases": [
-                "barangay 63 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-65-tacloban-city",
-            "name": "Barangay 65 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.24683,
-            "lng": 124.994461,
-            "aliases": [
-                "barangay 65 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-66-tacloban-city",
-            "name": "Barangay 66 Tacloban City",
-            "barangay": "Sabang",
-            "lat": 11.247654,
-            "lng": 124.994197,
-            "aliases": [
-                "barangay 66 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-67-tacloban-city",
-            "name": "Barangay 67 Tacloban City",
-            "barangay": "Anibong",
-            "lat": 11.250956,
-            "lng": 124.992181,
-            "aliases": [
-                "barangay 67 tacloban city"
-            ]
-        },
-        {
-            "id": "barangay-68-tacloban-city",
-            "name": "Barangay 68 Tacloban City",
-            "barangay": "Anibong",
-            "lat": 11.252512,
-            "lng": 124.990842,
-            "aliases": [
-                "barangay 68 tacloban city"
-            ]
+            "description": "Sample multicab drop-off spot on the airport access road.",
+            "lat": 11.22759,
+            "lng": 125.02612,
+            "aliases": []
         }
     ]
 }

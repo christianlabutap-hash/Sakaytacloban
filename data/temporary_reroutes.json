@@ -1,56 +1,8 @@
 {
-  "_schema": {
-    "purpose": "Approved detours that replace a variant path and stops inside a date range.",
-    "collection": "reroutes",
-    "fields": {
-      "id": "reroute-<random>.",
-      "reason": "Why the reroute exists.",
-      "route_ids": "Array of routes.id affected.",
-      "direction": "outbound or return.",
-      "start_at": "Start datetime in Asia/Manila.",
-      "end_at": "End datetime; must be after start_at.",
-      "geometry_id": "References route_geometries.id used as the detour path.",
-      "stops": "Optional ordered landmarks.id replacing the normal stop list.",
-      "authorization_ref": "Optional approval reference.",
-      "authority": "local_traffic_management or ltfrb.",
-      "status": "draft | for_review | approved | published | expired | cancelled.",
-      "label": "Provenance text."
+    "_meta": {
+        "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+        "note": "Temporary reroutes override route geometry and stops only while they are approved and inside their effective period.",
+        "updated": "2026-12-12"
     },
-    "notes": "Only approved/published reroutes whose start_at..end_at contains the current time override a variant."
-  },
-  "_meta": {
-    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
-    "note": "Temporary reroutes override route geometry and stops only while they are approved and inside their effective period.",
-    "updated": "2026-12-02"
-  },
-  "reroutes": [
-    {
-      "id": "reroute-sample-j01-2026-12",
-      "reason": "SAMPLE – road works along the usual outbound corridor",
-      "route_ids": ["route-j01"],
-      "direction": "outbound",
-      "start_at": "2026-12-08 00:00",
-      "end_at": "2026-12-14 23:59",
-      "geometry_id": "geom-j01-out-reroute",
-      "stops": ["city-hall", "justice-romualdez", "sagkahan", "robinsons-marasbaras"],
-      "authorization_ref": "SAMPLE-AUTH-2026-12",
-      "authority": "local_traffic_management",
-      "status": "approved",
-      "label": "SAMPLE"
-    },
-    {
-      "id": "reroute-sample-expired",
-      "reason": "SAMPLE – expired event reroute kept for testing",
-      "route_ids": ["route-m02"],
-      "direction": "outbound",
-      "start_at": "2026-11-01 00:00",
-      "end_at": "2026-11-05 23:59",
-      "geometry_id": "geom-m02-out",
-      "stops": ["city-hall", "sagkahan", "tacloban-airport"],
-      "authorization_ref": "SAMPLE-AUTH-EXPIRED",
-      "authority": "local_traffic_management",
-      "status": "approved",
-      "label": "SAMPLE – EXPIRED, must be ignored"
-    }
-  ]
+    "reroutes": []
 }

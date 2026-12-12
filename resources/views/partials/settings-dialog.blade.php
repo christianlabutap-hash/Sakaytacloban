@@ -12,7 +12,11 @@
             <h2 id="commuter-settings-title">Commuter settings</h2>
             <p>Saved only in this browser. No account is created.</p>
         </div>
-        <button class="settings-close" type="button" id="commuter-settings-close" aria-label="Close settings">✕</button>
+        <button class="settings-close" type="button" id="commuter-settings-close" aria-label="Close settings">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+            </svg>
+        </button>
     </div>
 
     <div class="settings-dialog__body">

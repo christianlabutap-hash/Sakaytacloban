@@ -1,28 +1,63 @@
 {
-  "_schema": {
-    "purpose": "Exact curbside places where passengers get off a route direction.",
-    "collection": "dropoff_points",
-    "fields": {
-      "id": "dp-<route>-<direction>-<random>.",
-      "route_id": "References routes.id.",
-      "direction": "outbound or return.",
-      "landmark_id": "References landmarks.id; must be a stop of that direction.",
-      "name": "Label shown in journey instructions.",
-      "description": "Optional alighting hint.",
-      "label": "Provenance, e.g. whether entered by TOMECO personnel."
+    "_meta": {
+        "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
+        "note": "Drop-off points are invented. Field verification is required.",
+        "updated": "2026-12-12"
     },
-    "notes": "One point per route/direction/landmark; the editor rejects duplicates."
-  },
-  "_meta": {
-    "label": "SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION",
-    "note": "Drop-off points are invented. Field verification is required.",
-    "updated": "2026-12-02"
-  },
-  "dropoff_points": [
-    { "id": "dp-j01-marasbaras", "route_id": "route-j01", "direction": "outbound", "landmark_id": "robinsons-marasbaras", "name": "SAMPLE drop-off – Robinsons Marasbaras", "description": "Sample unloading area near the mall frontage.", "label": "SAMPLE" },
-    { "id": "dp-j01-justice", "route_id": "route-j01", "direction": "return", "landmark_id": "justice-romualdez", "name": "SAMPLE drop-off – Justice Romualdez", "description": "Sample unloading area.", "label": "SAMPLE" },
-    { "id": "dp-j02-sagkahan", "route_id": "route-j02", "direction": "outbound", "landmark_id": "sagkahan", "name": "SAMPLE drop-off – Sagkahan", "description": "Sample unloading area.", "label": "SAMPLE" },
-    { "id": "dp-m01-vg", "route_id": "route-m01", "direction": "outbound", "landmark_id": "vg-subdivision", "name": "SAMPLE drop-off – V&G Subdivision", "description": "Sample unloading area inside the subdivision entrance.", "label": "SAMPLE" },
-    { "id": "dp-m02-airport", "route_id": "route-m02", "direction": "outbound", "landmark_id": "tacloban-airport", "name": "SAMPLE drop-off – Tacloban Airport", "description": "Sample unloading area at the airport access road.", "label": "SAMPLE" }
-  ]
+    "dropoff_points": [
+        {
+            "id": "dp-j01-marasbaras",
+            "route_id": "route-j01",
+            "direction": "outbound",
+            "landmark_id": "robinsons-marasbaras",
+            "name": "SAMPLE drop-off – Robinsons Marasbaras",
+            "description": "Sample unloading area near the mall frontage.",
+            "label": "SAMPLE"
+        },
+        {
+            "id": "dp-j01-justice",
+            "route_id": "route-j01",
+            "direction": "return",
+            "landmark_id": "justice-romualdez",
+            "name": "SAMPLE drop-off – Justice Romualdez",
+            "description": "Sample unloading area.",
+            "label": "SAMPLE"
+        },
+        {
+            "id": "dp-j02-sagkahan",
+            "route_id": "route-j02",
+            "direction": "outbound",
+            "landmark_id": "sagkahan",
+            "name": "SAMPLE drop-off – Sagkahan",
+            "description": "Sample unloading area.",
+            "label": "SAMPLE"
+        },
+        {
+            "id": "dp-m01-vg",
+            "route_id": "route-m01",
+            "direction": "outbound",
+            "landmark_id": "vg-subdivision",
+            "name": "SAMPLE drop-off – V&G Subdivision",
+            "description": "Sample unloading area inside the subdivision entrance.",
+            "label": "SAMPLE"
+        },
+        {
+            "id": "dp-m02-airport",
+            "route_id": "route-m02",
+            "direction": "outbound",
+            "landmark_id": "tacloban-airport",
+            "name": "SAMPLE drop-off – Tacloban Airport",
+            "description": "Sample unloading area at the airport access road.",
+            "label": "SAMPLE"
+        },
+        {
+            "id": "dropoff-e45e3af1",
+            "landmark_id": "rtr-plaza",
+            "name": "RTR",
+            "description": "",
+            "label": "Entered by TOMECO personnel",
+            "route_id": "route-19007fe5",
+            "direction": "outbound"
+        }
+    ]
 }

@@ -27,6 +27,7 @@ class AdminLandmarkController extends Controller
         return view('admin.landmarks.index', [
             'landmarks' => $landmarks,
             'usage' => $this->usage($landmarks),
+            'mapCenter' => ['lat' => 11.2404, 'lng' => 125.0030],
         ]);
     }
 
@@ -43,6 +44,7 @@ class AdminLandmarkController extends Controller
             'id' => $this->uniqueId($validated['name'], $landmarks),
             'name' => $validated['name'],
             'barangay' => $validated['barangay'] ?? null,
+            'description' => $validated['description'] ?? null,
             'lat' => round((float) $validated['lat'], 6),
             'lng' => round((float) $validated['lng'], 6),
             'aliases' => $this->parseAliases($validated['aliases'] ?? ''),
@@ -75,6 +77,7 @@ class AdminLandmarkController extends Controller
         $landmarks[$index] = array_merge($landmarks[$index], [
             'name' => $validated['name'],
             'barangay' => $validated['barangay'] ?? null,
+            'description' => $validated['description'] ?? null,
             'lat' => round((float) $validated['lat'], 6),
             'lng' => round((float) $validated['lng'], 6),
             'aliases' => $this->parseAliases($validated['aliases'] ?? ''),
@@ -141,6 +144,7 @@ class AdminLandmarkController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'barangay' => ['nullable', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:500'],
             'lat' => ['required', 'numeric', 'between:10.5,12'],
             'lng' => ['required', 'numeric', 'between:124,126'],
             'aliases' => ['nullable', 'string', 'max:1000'],

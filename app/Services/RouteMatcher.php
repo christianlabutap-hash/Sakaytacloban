@@ -3,29 +3,38 @@
 namespace App\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
- * Finds direct (A → B) and single-transfer (A → B → C) journeys.
+ * Geographic journey planner.
  *
- * Rules:
- *  - only route variants that are published/verified and in service now;
- *  - a direct journey is always preferred and shown alone when it exists;
- *  - a transfer is offered only when the transfer location is a recorded
- *    transfer point that is served by both routes;
- *  - transfers are rejected when a route runs the wrong direction or is
- *    blocked by an active road restriction.
+ * Any point on the map can be a starting point or destination: the planner
+ * projects it onto the stored route geometry instead of requiring a landmark,
+ * terminal or registered stop. Direct rides are preferred; when no single route
+ * serves both ends, corridor-to-corridor connections are searched for one or
+ * two transfers.
+ *
+ * Only published/verified variants that are in service now are considered, and
+ * temporary reroutes replace the stored path while they are active.
  */
 class RouteMatcher
 {
     protected const MAX_RESULTS = 5;
 
-    // A pinned spot further than this from every loading/unloading point (or
-    // stop) is outside walking distance, so the planner asks for a closer pin
-    // instead.
-    protected const MAX_WALK_METRES = 500;
+    /** Shortest ride worth offering, so boarding and alighting at one spot is ignored. */
+    protected const MIN_RIDE_METRES = 120;
 
     /** @var array<int, array> */
     protected array $notices = [];
+
+    /** @var array<int, array> */
+    protected array $corridors = [];
+
+    /** @var array<string, array|null> */
+    protected array $stopCache = [];
+
+    /** @var array<string, array|null> */
+    protected array $projectionCache = [];
 
     public function __construct(
         protected TransportationDataProvider $data,
@@ -36,32 +45,36 @@ class RouteMatcher
     ) {}
 
     /**
-     * Main planner entry point: find journeys between two landmarks (or pins).
+     * Main planner entry point: find journeys between two points.
      *
-     * Pins are resolved to the nearest usable loading/unloading point first.
-     * Direct journeys win over transfers, and every answer carries the search
-     * context, advisories and a sample-data label. User-facing messages explain
-     * why nothing was found instead of returning an empty list.
+     * Each end may be a saved landmark/stop id or a map pin. The planner
+     * matches on actual route geometry, so a pin does not need to sit on a
+     * terminal or a registered stop.
      *
      * @return array{
      *     context: array,
      *     journeys: array<int, array>,
      *     message: string|null,
-     *     data_label: string
+     *     data_label: string,
+     *     notices: array<int, array>
      * }
      */
     public function plan(?string $originId, ?string $destinationId, ?string $at = null, string $category = 'regular', ?array $originPin = null, ?array $destinationPin = null): array
     {
         $now = $this->schedule->now($at);
-        // Notices belong to one search only.
         $this->notices = [];
-        $origin = $this->data->landmarkById($originId);
-        $destination = $this->data->landmarkById($destinationId);
+        $this->corridors = [];
+        $this->stopCache = [];
+        $this->projectionCache = [];
+
         $dataLabel = (string) ($this->data->raw('routes')['_meta']['label'] ?? 'SAMPLE DATA – NOT OFFICIAL TRANSPORTATION INFORMATION');
 
+        $origin = $this->resolvePlace($originId, $originPin);
+        $destination = $this->resolvePlace($destinationId, $destinationPin);
+
         $context = [
-            'origin' => $origin ? $this->landmarkSummary($origin) : null,
-            'destination' => $destination ? $this->landmarkSummary($destination) : null,
+            'origin' => $origin ? $this->placeSummary($origin) : null,
+            'destination' => $destination ? $this->placeSummary($destination) : null,
             'at' => $now->format('Y-m-d H:i'),
             'at_label' => $now->format('D, M j Y g:i A'),
             'day' => strtolower($now->format('D')),
@@ -71,190 +84,676 @@ class RouteMatcher
             'data_label' => $dataLabel,
         ];
 
-        if (! $destination && ! $this->isPin($destinationPin)) {
+        if ($destination === null) {
             return $this->result($context, [], $dataLabel, 'Choose a destination to see journeys.');
         }
 
-        $prepared = $this->prepareVariants($now);
+        $this->corridors = $this->buildCorridors($now);
         $this->notices = $this->rushHourNotices($now);
-        $pin = null;
-        $endPin = null;
 
-        // A pinned spot on the map is not a landmark. Resolve each pin to the
-        // closest stop on a route, then add walking steps at both ends.
-        $originIsPin = $origin === null && $this->isPin($originPin);
-        $destinationIsPin = $destination === null && $this->isPin($destinationPin);
-
-        if ($originIsPin && $destinationIsPin) {
-            $pair = $this->nearestStopPair($prepared, $originPin, $destinationPin);
-
-            if ($pair === null) {
-                return $this->result(
-                    $context,
-                    [],
-                    $dataLabel,
-                    'No single direction has a loading or unloading point within about 500 m of both pinned spots. Pin spots nearer the same route, or choose landmarks to allow a transfer.'
-                );
-            }
-
-            [$pin, $endPin] = $pair;
-        } elseif ($destinationIsPin) {
-            $endPin = $origin === null
-                ? $this->nearestStopAnywhere($prepared, $destinationPin)
-                : $this->nearestStopAfter($prepared, $origin['id'], $destinationPin);
-
-            if ($endPin === null) {
-                return $this->result(
-                    $context,
-                    [],
-                    $dataLabel,
-                    'No loading or unloading point is within about 500 m of that pinned destination. Pin a spot nearer a route or choose a landmark instead.'
-                );
-            }
-        }
-
-        if ($endPin !== null) {
-            $destination = $this->data->landmarkById($endPin['stop_id']);
-            $context['destination'] = $destination ? $this->landmarkSummary($destination) : null;
-            $context['destination_pin'] = $endPin;
-        }
-
-        if (! $destination) {
-            return $this->result(
-                $context,
-                [],
-                $dataLabel,
-                'No loading or unloading point is within about 500 m of that pinned spot for this destination. Pin a spot nearer a route or choose a landmark instead.'
-            );
-        }
-
-        if ($originIsPin && $pin === null) {
-            $pin = $this->nearestStopBefore(
-                $prepared,
-                $destination['id'],
-                $originPin
-            );
-
-            if ($pin === null) {
-                return $this->result(
-                    $context,
-                    [],
-                    $dataLabel,
-                    'No loading or unloading point is within about 500 m of that pinned spot for this destination. Pin a spot nearer a route or choose a landmark instead.'
-                );
-            }
-        }
-
-        if ($pin !== null) {
-            $originId = $pin['stop_id'];
-            $origin = $this->data->landmarkById($originId);
-            $context['origin'] = $origin ? $this->landmarkSummary($origin) : null;
-            $context['origin_pin'] = $pin;
-        }
-
-        if (! $origin) {
+        if ($origin === null) {
             return $this->result($context, [], $dataLabel, 'Choose a starting point to see journeys.');
         }
 
-        $this->notices = array_merge(
-            $this->notices,
-            $this->oneWayNotices($prepared, $origin, $destination, $now)
-        );
-
-        if ($origin['id'] === $destination['id']) {
+        if ($this->distanceMetres($origin['lat'], $origin['lng'], $destination['lat'], $destination['lng']) < 25) {
             return $this->result($context, [], $dataLabel, 'Your starting point and destination are the same place.');
         }
 
-        $direct = $this->findDirectJourneys($prepared, $origin['id'], $destination['id'], $now, $category);
+        $journeys = $this->directJourneys($origin, $destination, $now, $category);
 
-        if ($direct !== []) {
-            usort($direct, fn (array $a, array $b) => $a['sort_distance'] <=> $b['sort_distance']);
-            $journeys = array_map(
-                fn (array $journey) => $this->finalise($this->attachPins($journey, $pin, $endPin)),
-                array_slice($direct, 0, self::MAX_RESULTS)
-            );
-
-            return $this->result($context, $journeys, $dataLabel, null);
+        // A direct ride always wins: transfers are only searched when no single
+        // route can carry the commuter the whole way.
+        if ($journeys === []) {
+            $journeys = $this->transferJourneys($origin, $destination, $now, $category);
         }
 
-        $transfers = $this->findTransferJourneys($prepared, $origin['id'], $destination['id'], $now, $category);
-        usort($transfers, fn (array $a, array $b) => $a['sort_distance'] <=> $b['sort_distance']);
-        $journeys = array_map(
-            fn (array $journey) => $this->finalise($this->attachPins($journey, $pin, $endPin)),
-            array_slice($transfers, 0, self::MAX_RESULTS)
+        if ($journeys === []) {
+            $this->notices = $this->mergeNotices(
+                $this->notices,
+                $this->restrictionNoticesForNearbyRoutes($origin, $destination, $now)
+            );
+
+            return $this->result($context, [], $dataLabel, $this->noJourneyMessage($origin, $destination));
+        }
+
+        usort($journeys, fn (array $a, array $b) => $a['sort_score'] <=> $b['sort_score']);
+        $journeys = array_slice($journeys, 0, self::MAX_RESULTS);
+
+        $this->notices = $this->mergeNotices(
+            $this->notices,
+            $this->restrictionNotices($journeys, $now),
+            $this->restrictionNoticesForNearbyRoutes($origin, $destination, $now)
         );
 
-        if ($journeys === []) {
-            return $this->result(
-                $context,
-                [],
-                $dataLabel,
-                'No direct or one-transfer journey is available between these points at '.$context['at_label']
-                .'. Routes may be unpublished, outside their operating schedule, or blocked by a road restriction.'
-            );
+        $originPinContext = null;
+        $destinationPinContext = null;
+
+        $journeys = array_map(function (array $journey) use ($origin, $destination, &$originPinContext, &$destinationPinContext): array {
+            $firstLeg = $journey['legs'][0] ?? null;
+            $lastLeg = $journey['legs'][count($journey['legs']) - 1] ?? null;
+
+            if ($origin['pin'] && $firstLeg !== null) {
+                $originPinContext ??= $this->pinContext($origin, $firstLeg['board'], $firstLeg['route']['id'] ?? null);
+                $journey['origin_pin'] = $originPinContext;
+            }
+
+            if ($destination['pin'] && $lastLeg !== null) {
+                $destinationPinContext ??= $this->pinContext($destination, $lastLeg['alight'], $lastLeg['route']['id'] ?? null);
+                $journey['destination_pin'] = $destinationPinContext;
+            }
+
+            return $this->finalise($journey);
+        }, $journeys);
+
+        if ($originPinContext !== null) {
+            $context['origin_pin'] = $originPinContext;
+        }
+
+        if ($destinationPinContext !== null) {
+            $context['destination_pin'] = $destinationPinContext;
         }
 
         return $this->result($context, $journeys, $dataLabel, null);
     }
 
-    // ---------------------------------------------------------------------
-    // Matching
-    // ---------------------------------------------------------------------
-
     /**
-     * Snapshot the variants in service right now in a shape that is fast to
-     * search: stop list plus stop id => index map for direction checks.
+     * Route signage for the commuter map.
      *
-     * Variants with fewer than two stops cannot carry a passenger and are
-     * skipped.
+     * One entry per published/verified route direction, using the path in
+     * service at the given time (or the direction's stored path outside its
+     * service window) and the reroute path while a reroute is active. The sign
+     * text is derived from the route record (code, vehicle and name), so editing
+     * a route updates its signage automatically; there are no signage records.
      *
-     * @return array<int, array{variant: array, stops: array, positions: array}>
+     * @return array<int, array>
      */
-    protected function prepareVariants(CarbonImmutable $now): array
+    public function network(?string $at = null): array
     {
-        $prepared = [];
+        $now = $this->schedule->now($at);
+        $chosen = [];
 
+        // Prefer the direction that is operating right now, so signage follows
+        // the schedule-specific path when one exists.
         foreach ($this->schedule->availableVariants($now) as $variant) {
-            $stops = $this->schedule->effectiveStops($variant, $now);
+            $route = $variant['_route'] ?? $this->data->routeById($variant['route_id'] ?? null);
 
-            if (count($stops) < 2) {
+            if (! is_array($route) || empty($route['id']) || empty($route['code'])) {
                 continue;
             }
 
-            $prepared[] = [
-                'variant' => $variant,
-                'stops' => $stops,
-                'positions' => array_flip($stops),
+            $chosen[$route['id'].'|'.(string) ($variant['direction'] ?? '')] = $variant;
+        }
+
+        // A map of the network still shows a published route outside its
+        // service window; its first stored direction is the fallback path.
+        foreach ($this->data->variants() as $variant) {
+            $status = strtolower((string) ($variant['status'] ?? ''));
+
+            if (! in_array($status, ['published', 'verified'], true)) {
+                continue;
+            }
+
+            $route = $this->data->routeById($variant['route_id'] ?? null);
+
+            if (! is_array($route) || empty($route['id']) || empty($route['code'])) {
+                continue;
+            }
+
+            $routeStatus = strtolower((string) ($route['status'] ?? ''));
+
+            if (! in_array($routeStatus, ['published', 'verified'], true)) {
+                continue;
+            }
+
+            // Among overlapping service windows, one sign per route direction
+            // is enough for the map.
+            $key = $route['id'].'|'.(string) ($variant['direction'] ?? '');
+
+            if (! isset($chosen[$key])) {
+                $chosen[$key] = $variant;
+            }
+        }
+
+        $items = [];
+
+        foreach ($chosen as $variant) {
+            $route = $this->data->routeById($variant['route_id'] ?? null);
+
+            if (! is_array($route) || empty($route['id']) || empty($route['code'])) {
+                continue;
+            }
+
+            $geometryId = $this->schedule->effectiveGeometryId($variant, $now);
+            $coordinates = $this->geometry->coordinates($geometryId);
+
+            if (count($coordinates) < 2) {
+                continue;
+            }
+
+            $reroute = $this->schedule->activeReroute($variant, $now);
+
+            $items[] = [
+                'route_id' => (string) $route['id'],
+                'code' => (string) $route['code'],
+                'name' => (string) ($route['name'] ?? ''),
+                'vehicle_type' => (string) ($route['vehicle_type'] ?? 'jeepney'),
+                'direction' => (string) ($variant['direction'] ?? ''),
+                'direction_label' => (string) ($variant['direction_label'] ?? ''),
+                'rerouted' => $reroute !== null,
+                'geometry_id' => (string) $geometryId,
+                'coordinates' => $coordinates,
             ];
         }
 
-        return $prepared;
+        usort($items, fn (array $a, array $b) => [$a['code'], $a['direction']] <=> [$b['code'], $b['direction']]);
+
+        return $items;
+    }
+
+    // ---------------------------------------------------------------------
+    // Places
+    // ---------------------------------------------------------------------
+
+    /**
+     * Resolve one end of the trip.
+     *
+     * A known landmark or route-stop id wins; otherwise a map pin is used as
+     * given. Pins need no landmark, terminal or registered stop.
+     *
+     * @return array{id: ?string, name: ?string, lat: float, lng: float, pin: bool}|null
+     */
+    protected function resolvePlace(?string $id, ?array $pin): ?array
+    {
+        if ($id !== null && $id !== '') {
+            $landmark = $this->data->landmarkById($id);
+
+            if ($landmark && isset($landmark['lat'], $landmark['lng'])) {
+                return [
+                    'id' => (string) ($landmark['id'] ?? $id),
+                    'name' => $landmark['name'] ?? $this->humanize($id),
+                    'lat' => (float) $landmark['lat'],
+                    'lng' => (float) $landmark['lng'],
+                    'pin' => false,
+                ];
+            }
+
+            $stop = $this->stopInfo($id);
+
+            if ($stop !== null) {
+                return [
+                    'id' => $id,
+                    'name' => $stop['name'],
+                    'lat' => $stop['lat'],
+                    'lng' => $stop['lng'],
+                    'pin' => false,
+                ];
+            }
+        }
+
+        if ($this->isPin($pin)) {
+            return [
+                'id' => null,
+                'name' => null,
+                'lat' => (float) $pin['lat'],
+                'lng' => (float) $pin['lng'],
+                'pin' => true,
+            ];
+        }
+
+        return null;
+    }
+
+    /** The landmark fields exposed to the planner UI. */
+    protected function placeSummary(array $place): array
+    {
+        return [
+            'id' => $place['id'] ?? null,
+            'name' => $place['name'] ?? null,
+            'barangay' => null,
+            'lat' => $place['lat'],
+            'lng' => $place['lng'],
+        ];
     }
 
     /**
-     * Direct journeys: variants that visit the origin before the destination.
+     * Coordinates and display name for a route stop id.
      *
-     * Results are deduplicated by route, direction and stop order so the same
-     * ride is not listed twice.
+     * Route variants store stop ids. A stop is optional: planning falls back
+     * to the route geometry when no landmark record exists, so a stop never
+     * has to be registered before a commuter can board.
+     *
+     * @return array{id: string, name: string, lat: float, lng: float}|null
      */
-    protected function findDirectJourneys(array $prepared, string $originId, string $destinationId, CarbonImmutable $now, string $category): array
+    protected function stopInfo(?string $id): ?array
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        if (array_key_exists($id, $this->stopCache)) {
+            return $this->stopCache[$id];
+        }
+
+        $landmark = $this->data->landmarkById($id);
+
+        if ($landmark === null || ! isset($landmark['lat'], $landmark['lng'])) {
+            return $this->stopCache[$id] = null;
+        }
+
+        return $this->stopCache[$id] = [
+            'id' => $id,
+            'name' => $landmark['name'] ?? $this->humanize($id),
+            'lat' => (float) $landmark['lat'],
+            'lng' => (float) $landmark['lng'],
+        ];
+    }
+
+    /** "city-hall" or "vg-subdivision" as a readable stop name. */
+    protected function humanize(string $id): string
+    {
+        return Str::headline(str_replace(['-', '_'], ' ', $id));
+    }
+
+    // ---------------------------------------------------------------------
+    // Corridors
+    // ---------------------------------------------------------------------
+
+    /**
+     * Snapshot every route in service now as a searchable corridor: its
+     * effective path (including an active reroute), cumulative distances and
+     * located stops.
+     *
+     * @return array<int, array>
+     */
+    protected function buildCorridors(CarbonImmutable $now): array
+    {
+        $corridors = [];
+
+        foreach ($this->schedule->availableVariants($now) as $variant) {
+            $route = $variant['_route'] ?? $this->data->routeById($variant['route_id'] ?? null);
+
+            if (! is_array($route) || empty($route['id'])) {
+                continue;
+            }
+
+            $geometryId = $this->schedule->effectiveGeometryId($variant, $now);
+            $coordinates = $this->geometry->coordinates($geometryId);
+
+            if (count($coordinates) < 2) {
+                continue;
+            }
+
+            $cumulative = $this->cumulativeMetres($coordinates);
+            $stops = $this->locateStops($this->schedule->effectiveStops($variant, $now), $coordinates, $cumulative);
+
+            // An administrator's stop order defines travel direction. If the
+            // stored path was drawn the other way round, reverse the corridor
+            // so its direction matches the declared service order.
+            if ($this->stopOrderRunsBackwards($stops)) {
+                $coordinates = array_reverse($coordinates);
+                $cumulative = $this->cumulativeMetres($coordinates);
+                $stops = $this->locateStops($this->schedule->effectiveStops($variant, $now), $coordinates, $cumulative);
+            }
+
+            $corridors[] = [
+                'id' => (string) ($variant['id'] ?? '').'|'.(string) $geometryId,
+                'variant' => $variant,
+                'route' => $route,
+                'geometry_id' => $geometryId,
+                'coordinates' => $coordinates,
+                'cumulative' => $cumulative,
+                'length' => $cumulative[count($cumulative) - 1],
+                'stops' => $stops,
+                'schedule' => $variant['_schedule'] ?? $this->data->scheduleById($variant['schedule_id'] ?? null),
+            ];
+        }
+
+        return $corridors;
+    }
+
+    /**
+     * Locate each stop in order on a path.
+     *
+     * @param  array<int, string>  $stopIds
+     * @return array<int, array>
+     */
+    protected function locateStops(array $stopIds, array $coordinates, array $cumulative): array
+    {
+        $stops = [];
+
+        foreach ($stopIds as $stopId) {
+            $stop = $this->stopInfo((string) $stopId);
+
+            if ($stop === null) {
+                continue;
+            }
+
+            $projection = $this->projectOnPath($coordinates, $cumulative, $stop['lat'], $stop['lng']);
+
+            if ($projection === null) {
+                continue;
+            }
+
+            $stops[] = [
+                'id' => $stop['id'],
+                'name' => $stop['name'],
+                'lat' => $stop['lat'],
+                'lng' => $stop['lng'],
+                'along' => $projection['along'],
+                'offset' => $projection['metres'],
+            ];
+        }
+
+        return $stops;
+    }
+
+    /** True when most consecutive stops run backwards along the stored path. */
+    protected function stopOrderRunsBackwards(array $stops): bool
+    {
+        $up = 0;
+        $down = 0;
+
+        for ($i = 1, $count = count($stops); $i < $count; $i++) {
+            if ($stops[$i]['along'] > $stops[$i - 1]['along']) {
+                $up++;
+            } elseif ($stops[$i]['along'] < $stops[$i - 1]['along']) {
+                $down++;
+            }
+        }
+
+        return $down > $up;
+    }
+
+    /** Running distance in metres along a path, one entry per vertex. */
+    protected function cumulativeMetres(array $coordinates): array
+    {
+        $cumulative = [0.0];
+
+        for ($i = 1, $count = count($coordinates); $i < $count; $i++) {
+            $cumulative[$i] = $cumulative[$i - 1] + $this->distanceMetres(
+                (float) $coordinates[$i - 1][1],
+                (float) $coordinates[$i - 1][0],
+                (float) $coordinates[$i][1],
+                (float) $coordinates[$i][0]
+            );
+        }
+
+        return $cumulative;
+    }
+
+    /**
+     * Nearest place on a corridor's path to a point, including the distance
+     * along the path so direction of travel can be checked.
+     *
+     * @return array{metres: float, along: float, lat: float, lng: float, segment: int, t: float, from_lat: float, from_lng: float}|null
+     */
+    protected function projectOnCorridor(array $corridor, float $lat, float $lng): ?array
+    {
+        $key = $corridor['id'].'|'.$lat.','.$lng;
+
+        if (array_key_exists($key, $this->projectionCache)) {
+            return $this->projectionCache[$key];
+        }
+
+        return $this->projectionCache[$key] = $this->projectOnPath($corridor['coordinates'], $corridor['cumulative'], $lat, $lng);
+    }
+
+    /**
+     * Local planar projection of a point onto a polyline.
+     *
+     * Distances are computed with an equirectangular approximation around the
+     * pin, which is accurate at city scale and avoids thousands of trig calls.
+     */
+    protected function projectOnPath(array $coordinates, array $cumulative, float $lat, float $lng): ?array
+    {
+        $count = count($coordinates);
+
+        if ($count < 2) {
+            return null;
+        }
+
+        $lngScale = 111320.0 * cos(deg2rad($lat));
+        $latScale = 110540.0;
+        $best = null;
+
+        for ($i = 0; $i < $count - 1; $i++) {
+            $ax = ((float) $coordinates[$i][0] - $lng) * $lngScale;
+            $ay = ((float) $coordinates[$i][1] - $lat) * $latScale;
+            $bx = ((float) $coordinates[$i + 1][0] - $lng) * $lngScale;
+            $by = ((float) $coordinates[$i + 1][1] - $lat) * $latScale;
+
+            $dx = $bx - $ax;
+            $dy = $by - $ay;
+            $lengthSquared = $dx * $dx + $dy * $dy;
+            $t = $lengthSquared > 0 ? max(0.0, min(1.0, -(($ax * $dx) + ($ay * $dy)) / $lengthSquared)) : 0.0;
+            $px = $ax + $t * $dx;
+            $py = $ay + $t * $dy;
+            $metres = sqrt($px * $px + $py * $py);
+
+            if ($best !== null && $metres >= $best['metres']) {
+                continue;
+            }
+
+            $segmentLength = $cumulative[$i + 1] - $cumulative[$i];
+            $best = [
+                'metres' => $metres,
+                'along' => $cumulative[$i] + $t * $segmentLength,
+                'lat' => (float) $coordinates[$i][1] + $t * ((float) $coordinates[$i + 1][1] - (float) $coordinates[$i][1]),
+                'lng' => (float) $coordinates[$i][0] + $t * ((float) $coordinates[$i + 1][0] - (float) $coordinates[$i][0]),
+                'segment' => $i,
+                't' => $t,
+                'from_lat' => $lat,
+                'from_lng' => $lng,
+            ];
+        }
+
+        return $best;
+    }
+
+    /** Point at a distance along a corridor's path. */
+    protected function pointAlong(array $corridor, float $along): array
+    {
+        $cumulative = $corridor['cumulative'];
+        $coordinates = $corridor['coordinates'];
+        $last = count($coordinates) - 1;
+        $along = max(0.0, min((float) $corridor['length'], $along));
+
+        for ($i = 0; $i < $last; $i++) {
+            if ($along <= $cumulative[$i + 1]) {
+                $segmentLength = $cumulative[$i + 1] - $cumulative[$i];
+                $t = $segmentLength > 0 ? ($along - $cumulative[$i]) / $segmentLength : 0.0;
+
+                return [
+                    'lat' => (float) $coordinates[$i][1] + $t * ((float) $coordinates[$i + 1][1] - (float) $coordinates[$i][1]),
+                    'lng' => (float) $coordinates[$i][0] + $t * ((float) $coordinates[$i + 1][0] - (float) $coordinates[$i][0]),
+                    'along' => $along,
+                ];
+            }
+        }
+
+        return [
+            'lat' => (float) $coordinates[$last][1],
+            'lng' => (float) $coordinates[$last][0],
+            'along' => $along,
+        ];
+    }
+
+    /**
+     * Crop a corridor's path between two distances, inserting the exact start
+     * and end points so the drawn leg matches boarding and alighting spots.
+     *
+     * @return array<int, array{0: float, 1: float}>
+     */
+    protected function geometryBetween(array $corridor, float $startAlong, float $endAlong): array
+    {
+        $start = $this->pointAlong($corridor, $startAlong);
+        $end = $this->pointAlong($corridor, $endAlong);
+        $slice = [[$start['lng'], $start['lat']]];
+
+        foreach ($corridor['coordinates'] as $index => $coordinate) {
+            $along = $corridor['cumulative'][$index];
+
+            if ($along > $startAlong && $along < $endAlong) {
+                $slice[] = $coordinate;
+            }
+        }
+
+        $slice[] = [$end['lng'], $end['lat']];
+
+        $deduped = [];
+        foreach ($slice as $point) {
+            $previous = $deduped === [] ? null : $deduped[count($deduped) - 1];
+
+            if ($previous !== null
+                && abs($previous[0] - $point[0]) < 1e-9
+                && abs($previous[1] - $point[1]) < 1e-9) {
+                continue;
+            }
+
+            $deduped[] = $point;
+        }
+
+        return count($deduped) >= 2 ? $deduped : [];
+    }
+
+    // ---------------------------------------------------------------------
+    // Boarding and alighting spots
+    // ---------------------------------------------------------------------
+
+    /**
+     * Where the commuter gets on/off for a projected point.
+     *
+     * A recorded stop within the snap distance is used when the route rules
+     * allow that kind of stop. Otherwise the exact point on the road is used,
+     * so any destination along the route remains reachable.
+     */
+    protected function accessPoint(array $corridor, array $projection, string $kind): ?array
+    {
+        $maxWalk = $this->maxWalkMetres();
+        $best = null;
+
+        foreach ($corridor['stops'] as $stop) {
+            if (abs($stop['along'] - $projection['along']) > $this->stopSnapMetres()) {
+                continue;
+            }
+
+            $walk = (int) round($this->distanceMetres(
+                $projection['from_lat'],
+                $projection['from_lng'],
+                $stop['lat'],
+                $stop['lng']
+            ));
+
+            if ($walk > $maxWalk) {
+                continue;
+            }
+
+            if ($best === null || $walk < $best['walk_metres']) {
+                $best = [
+                    'stop_id' => $stop['id'],
+                    'name' => $stop['name'],
+                    'lat' => $stop['lat'],
+                    'lng' => $stop['lng'],
+                    'along' => $stop['along'],
+                    'walk_metres' => $walk,
+                    'curbside' => $this->curbsideRecord($corridor, $stop, $kind),
+                ];
+            }
+        }
+
+        if ($best !== null) {
+            return $best;
+        }
+
+        if ($projection['metres'] > $maxWalk) {
+            return null;
+        }
+
+        return [
+            'stop_id' => null,
+            'name' => 'Along route '.($corridor['route']['code'] ?? ''),
+            'lat' => $projection['lat'],
+            'lng' => $projection['lng'],
+            'along' => $projection['along'],
+            'walk_metres' => (int) round($projection['metres']),
+            'curbside' => null,
+        ];
+    }
+
+    /**
+     * Curbside boarding/drop-off point recorded for this stop, if any.
+     */
+    protected function curbsideRecord(array $corridor, array $stop, string $kind): ?array
+    {
+        $routeId = (string) ($corridor['route']['id'] ?? '');
+        $direction = (string) ($corridor['variant']['direction'] ?? '');
+        $stopId = (string) ($stop['id'] ?? '');
+
+        $curated = $kind === 'loading'
+            ? $this->data->boardingPointFor($routeId, $direction, $stopId)
+            : $this->data->dropoffPointFor($routeId, $direction, $stopId);
+
+        if ($curated !== null) {
+            return [
+                'id' => $curated['id'] ?? null,
+                'name' => $curated['name'] ?? $stop['name'],
+                'kind' => $kind,
+                'lat' => (float) ($curated['lat'] ?? $stop['lat']),
+                'lng' => (float) ($curated['lng'] ?? $stop['lng']),
+                'description' => $curated['description'] ?? null,
+            ];
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Direct rides
+    // ---------------------------------------------------------------------
+
+    /**
+     * One-route journeys: the destination projects further along the same
+     * direction than the starting point.
+     *
+     * @return array<int, array>
+     */
+    protected function directJourneys(array $origin, array $destination, CarbonImmutable $now, string $category): array
     {
         $journeys = [];
         $seen = [];
+        $maxWalk = $this->maxWalkMetres();
 
-        foreach ($prepared as $candidate) {
-            $positions = $candidate['positions'];
+        foreach ($this->corridors as $corridor) {
+            $from = $this->projectOnCorridor($corridor, $origin['lat'], $origin['lng']);
+            $to = $this->projectOnCorridor($corridor, $destination['lat'], $destination['lng']);
 
-            if (! isset($positions[$originId], $positions[$destinationId])) {
+            if ($from === null || $to === null) {
                 continue;
             }
 
-            if ($positions[$originId] >= $positions[$destinationId]) {
+            if ($from['metres'] > $maxWalk || $to['metres'] > $maxWalk) {
                 continue;
             }
 
-            $leg = $this->buildLeg($candidate, $originId, $destinationId, $now, $category);
-            $key = $leg['route']['id'].'|'.$leg['variant']['direction'].'|'.implode('>', $candidate['stops']);
+            // Travel happens along the stored direction, so alighting must be
+            // further along the path than boarding.
+            if ($to['along'] - $from['along'] < self::MIN_RIDE_METRES) {
+                continue;
+            }
+
+            $board = $this->accessPoint($corridor, $from, 'loading');
+            $alight = $this->accessPoint($corridor, $to, 'unloading');
+
+            if ($board === null || $alight === null) {
+                continue;
+            }
+
+            if ($alight['along'] - $board['along'] < self::MIN_RIDE_METRES) {
+                continue;
+            }
+
+            $leg = $this->buildLeg($corridor, $board, $alight, $now, $category);
+            $key = ($leg['route']['id'] ?? '').'|'.($leg['variant']['direction'] ?? '');
 
             if (isset($seen[$key])) {
                 continue;
@@ -262,416 +761,849 @@ class RouteMatcher
 
             $seen[$key] = true;
 
-            $journey = [
-                'id' => 'direct-'.md5($key),
-                'type' => 'direct',
-                'summary' => $this->directSummary($leg),
-                'legs' => [$leg],
-                'transfer' => null,
-                'markers' => [
-                    $this->marker('A', 'origin', $leg['board']['landmark']),
-                    $this->marker('B', 'destination', $leg['alight']['landmark']),
-                ],
-                'fare' => $this->fares->total([$leg['fare']]),
-                'sort_distance' => $leg['distance_km'],
-                'is_sample' => $leg['is_sample'],
-            ];
-
-            $journeys[] = $journey;
+            $journeys[] = $this->assembleJourney([$leg], [], $origin, $destination);
         }
 
         return $journeys;
     }
 
-    /**
-     * One-transfer journeys: first route reaches a shared transfer stop, the
-     * second continues onward without doubling back.
-     *
-     * A candidate is only kept when a recorded transfer point exists and lists
-     * both routes as served.
-     */
-    protected function findTransferJourneys(array $prepared, string $originId, string $destinationId, CarbonImmutable $now, string $category): array
-    {
-        $journeys = [];
-        $seen = [];
+    // ---------------------------------------------------------------------
+    // Transfers
+    // ---------------------------------------------------------------------
 
-        foreach ($prepared as $first) {
-            if (! isset($first['positions'][$originId])) {
+    /**
+     * Multi-route journeys, searched outward from every route serving the
+     * starting point.
+     *
+     * @return array<int, array>
+     */
+    protected function transferJourneys(array $origin, array $destination, CarbonImmutable $now, string $category): array
+    {
+        $results = [];
+        $maxLegs = 1 + $this->maxTransfers();
+
+        foreach ($this->corridors as $corridor) {
+            $from = $this->projectOnCorridor($corridor, $origin['lat'], $origin['lng']);
+
+            if ($from === null || $from['metres'] > $this->maxWalkMetres()) {
                 continue;
             }
 
-            $originIndex = $first['positions'][$originId];
-            $firstStops = $first['stops'];
+            $board = $this->accessPoint($corridor, $from, 'loading');
 
-            foreach ($prepared as $second) {
-                if ($second['variant']['route_id'] === $first['variant']['route_id']) {
-                    continue;
+            if ($board === null) {
+                continue;
+            }
+
+            $this->extendJourney(
+                $corridor,
+                $board,
+                [(string) $corridor['route']['id'] => true],
+                [],
+                [],
+                $origin,
+                $destination,
+                $now,
+                $category,
+                $maxLegs,
+                $results
+            );
+        }
+
+        return array_values($results);
+    }
+
+    /**
+     * Recursively extend a journey along connecting routes.
+     *
+     * The recursion stops when a route reaches the destination, or when the
+     * transfer limit is reached. Routes already used are never repeated.
+     */
+    protected function extendJourney(
+        array $corridor,
+        array $board,
+        array $usedRoutes,
+        array $legs,
+        array $transfers,
+        array $origin,
+        array $destination,
+        CarbonImmutable $now,
+        string $category,
+        int $maxLegs,
+        array &$results
+    ): void {
+        $to = $this->projectOnCorridor($corridor, $destination['lat'], $destination['lng']);
+
+        if ($to !== null && $to['metres'] <= $this->maxWalkMetres()) {
+            $alight = $this->accessPoint($corridor, $to, 'unloading');
+
+            if ($alight !== null && $alight['along'] - $board['along'] >= self::MIN_RIDE_METRES) {
+                $legs[] = $this->buildLeg($corridor, $board, $alight, $now, $category);
+                $journey = $this->assembleJourney($legs, $transfers, $origin, $destination);
+                $key = $this->journeyKey($journey);
+
+                if (! isset($results[$key]) || $results[$key]['sort_score'] > $journey['sort_score']) {
+                    $results[$key] = $journey;
                 }
 
-                if (! isset($second['positions'][$destinationId])) {
-                    continue;
-                }
-
-                $destinationIndex = $second['positions'][$destinationId];
-
-                for ($index = $originIndex + 1, $count = count($firstStops); $index < $count; $index++) {
-                    $transferId = $firstStops[$index];
-
-                    if (! isset($second['positions'][$transferId])) {
-                        continue;
-                    }
-
-                    // The second vehicle must travel onward, not backwards.
-                    if ($second['positions'][$transferId] >= $destinationIndex) {
-                        continue;
-                    }
-
-                    $transferPoint = $this->data->transferPointFor($transferId);
-
-                    if (! $transferPoint || ! $this->transferPointServesRoutes($transferPoint, $first, $second)) {
-                        continue;
-                    }
-
-                    $firstLeg = $this->buildLeg($first, $originId, $transferId, $now, $category);
-                    $secondLeg = $this->buildLeg($second, $transferId, $destinationId, $now, $category);
-
-                    $key = $firstLeg['route']['id'].'|'.$secondLeg['route']['id'].'|'.$transferId;
-
-                    if (isset($seen[$key])) {
-                        continue;
-                    }
-
-                    $seen[$key] = true;
-
-                    $journey = [
-                        'id' => 'transfer-'.md5($key),
-                        'type' => 'transfer',
-                        'summary' => $this->transferSummary($firstLeg, $secondLeg, $transferPoint),
-                        'legs' => [$firstLeg, $secondLeg],
-                        'transfer' => [
-                            'landmark' => $firstLeg['alight']['landmark'],
-                            'transfer_point' => $transferPoint,
-                        ],
-                        'markers' => [
-                            $this->marker('A', 'origin', $firstLeg['board']['landmark']),
-                            $this->marker('B', 'transfer', $firstLeg['alight']['landmark']),
-                            $this->marker('C', 'destination', $secondLeg['alight']['landmark']),
-                        ],
-                        'fare' => $this->fares->total([$firstLeg['fare'], $secondLeg['fare']]),
-                        'sort_distance' => $firstLeg['distance_km'] + $secondLeg['distance_km'],
-                        'is_sample' => $firstLeg['is_sample'] || $secondLeg['is_sample'],
-                    ];
-
-                    $journeys[] = $journey;
-                }
+                return;
             }
         }
 
-        return $journeys;
-    }
-
-    /**
-     * True when the transfer point is recorded as served by both routes.
-     *
-     * An empty served_by_route_ids list is treated as "no restriction" for
-     * backwards compatibility with older sample records.
-     */
-    protected function transferPointServesRoutes(array $transferPoint, array $first, array $second): bool
-    {
-        $served = $transferPoint['served_by_route_ids'] ?? [];
-
-        if ($served === []) {
-            return true;
+        if (count($legs) + 1 >= $maxLegs) {
+            return;
         }
 
-        return in_array($first['variant']['route_id'], $served, true)
-            && in_array($second['variant']['route_id'], $served, true);
-    }
+        foreach ($this->corridors as $next) {
+            $nextRouteId = (string) ($next['route']['id'] ?? '');
 
-    // ---------------------------------------------------------------------
-    // Building blocks
-    // ---------------------------------------------------------------------
+            if ($nextRouteId === '' || isset($usedRoutes[$nextRouteId])) {
+                continue;
+            }
 
-    /** True when the value looks like a map pin with numeric lat/lng. */
-    protected function isPin(?array $pin): bool
-    {
-        return is_array($pin)
-            && is_numeric($pin['lat'] ?? null)
-            && is_numeric($pin['lng'] ?? null);
+            if ($next['id'] === $corridor['id']) {
+                continue;
+            }
+
+            $connection = $this->closestApproach($corridor, $board['along'] + self::MIN_RIDE_METRES, $next);
+
+            if ($connection === null) {
+                continue;
+            }
+
+            $transfer = $this->transferBetween($corridor, $connection['a'], $next, $connection['b']);
+
+            if ($transfer === null) {
+                continue;
+            }
+
+            if ($transfer['a_point']['along'] - $board['along'] < self::MIN_RIDE_METRES) {
+                continue;
+            }
+
+            $firstLeg = $this->buildLeg($corridor, $board, $transfer['a_point'], $now, $category);
+            $nextUsed = $usedRoutes;
+            $nextUsed[$nextRouteId] = true;
+
+            $this->extendJourney(
+                $next,
+                $transfer['b_point'],
+                $nextUsed,
+                array_merge($legs, [$firstLeg]),
+                array_merge($transfers, [$transfer['info']]),
+                $origin,
+                $destination,
+                $now,
+                $category,
+                $maxLegs,
+                $results
+            );
+        }
     }
 
     /**
-     * Straight-line distance from a pinned spot to a landmark, in metres.
+     * Find where two corridors come closest, respecting that the first route
+     * must have travelled forward from the boarding point.
+     *
+     * A coarse geographic grid keeps the comparison cheap even with several
+     * hundred path points per route.
+     *
+     * @return array{a: array{lat: float, lng: float, along: float}, b: array{lat: float, lng: float, along: float}}|null
      */
-    protected function walkMetres(array $pin, array $landmark): ?int
+    protected function closestApproach(array $from, float $fromAlong, array $to): ?array
     {
-        if (! isset($landmark['lat'], $landmark['lng'])) {
+        $fromPoints = $this->pointsAfter($from, $fromAlong);
+        $toPoints = $this->pathPoints($to);
+
+        if ($fromPoints === [] || $toPoints === []) {
             return null;
         }
 
-        $km = RouteGeometryService::haversineKm(
-            (float) $pin['lat'],
-            (float) $pin['lng'],
-            (float) $landmark['lat'],
-            (float) $landmark['lng']
-        );
+        $cell = 0.005;
+        $grid = [];
 
-        return (int) round($km * 1000);
-    }
-
-    /**
-     * The curbside spot where vehicles actually load (pick up) or unload (drop
-     * off) passengers for a stop. When TOMECO has not pinned one, the landmark
-     * itself is the fallback.
-     *
-     * @return array{lat: float, lng: float, name: ?string, walk_metres: ?int, loading_point: ?array}|null
-     */
-    protected function stopAccess(string $stopId, array $pin, ?string $kind): ?array
-    {
-        $landmark = $this->data->landmarkById($stopId);
-
-        if (! $landmark || ! isset($landmark['lat'], $landmark['lng'])) {
-            return null;
+        foreach ($toPoints as $point) {
+            $grid[$this->cellKey($point['lat'], $point['lng'], $cell)][] = $point;
         }
 
         $best = null;
-        $bestMetres = null;
+        $limit = $this->transferWalkMetres();
 
-        foreach ($this->data->loadingPointsForLandmark($stopId) as $point) {
-            if (! $this->loadingPointMatches($point, $kind)) {
-                continue;
-            }
+        foreach ($fromPoints as $point) {
+            $latCell = (int) floor($point['lat'] / $cell);
+            $lngCell = (int) floor($point['lng'] / $cell);
 
-            if (! isset($point['lat'], $point['lng'])) {
-                continue;
-            }
+            for ($latOffset = -1; $latOffset <= 1; $latOffset++) {
+                for ($lngOffset = -1; $lngOffset <= 1; $lngOffset++) {
+                    $bucket = $grid[($latCell + $latOffset).':'.($lngCell + $lngOffset)] ?? [];
 
-            $metres = $this->walkMetres($pin, $point);
+                    foreach ($bucket as $candidate) {
+                        $metres = $this->distanceMetres($point['lat'], $point['lng'], $candidate['lat'], $candidate['lng']);
 
-            if ($metres === null) {
-                continue;
-            }
+                        if ($best !== null && $metres >= $best['metres']) {
+                            continue;
+                        }
 
-            if ($bestMetres === null || $metres < $bestMetres) {
-                $best = $point;
-                $bestMetres = $metres;
-            }
-        }
-
-        if ($best !== null && $bestMetres !== null && $bestMetres <= self::MAX_WALK_METRES) {
-            return [
-                'lat' => (float) $best['lat'],
-                'lng' => (float) $best['lng'],
-                'name' => $best['name'] ?? $landmark['name'] ?? null,
-                'walk_metres' => $bestMetres,
-                'loading_point' => [
-                    'id' => $best['id'] ?? null,
-                    'name' => $best['name'] ?? null,
-                    'kind' => $best['kind'] ?? 'both',
-                    'lat' => (float) $best['lat'],
-                    'lng' => (float) $best['lng'],
-                ],
-            ];
-        }
-
-        return [
-            'lat' => (float) $landmark['lat'],
-            'lng' => (float) $landmark['lng'],
-            'name' => $landmark['name'] ?? null,
-            'walk_metres' => $this->walkMetres($pin, $landmark),
-            'loading_point' => null,
-        ];
-    }
-
-    /**
-     * A loading point only serves one end of a trip: boarding (loading),
-     * alighting (unloading), or both.
-     */
-    protected function loadingPointMatches(array $point, ?string $kind): bool
-    {
-        if ($kind === null) {
-            return true;
-        }
-
-        $pointKind = $point['kind'] ?? 'both';
-
-        return $pointKind === 'both' || $pointKind === $kind;
-    }
-
-    /**
-     * Closest loading point before the destination on any direction that reaches
-     * the destination. The straight-line distance is an estimate for the walking
-     * instructions shown before boarding.
-     */
-    protected function nearestStopBefore(array $prepared, string $destinationId, array $pin): ?array
-    {
-        $best = null;
-
-        foreach ($prepared as $candidate) {
-            $positions = $candidate['positions'];
-
-            if (! isset($positions[$destinationId])) {
-                continue;
-            }
-
-            $destinationIndex = $positions[$destinationId];
-
-            foreach ($candidate['stops'] as $stopId) {
-                if (! isset($positions[$stopId]) || $positions[$stopId] >= $destinationIndex) {
-                    continue;
-                }
-
-                $best = $this->considerStop($best, $candidate, (string) $stopId, $pin, 'loading');
-            }
-        }
-
-        return $best;
-    }
-
-    /**
-     * Closest unloading point after the origin on any direction that serves the
-     * origin. This is where a commuter pinning a destination gets off.
-     */
-    protected function nearestStopAfter(array $prepared, string $originId, array $pin): ?array
-    {
-        $best = null;
-
-        foreach ($prepared as $candidate) {
-            $positions = $candidate['positions'];
-
-            if (! isset($positions[$originId])) {
-                continue;
-            }
-
-            $originIndex = $positions[$originId];
-
-            foreach ($candidate['stops'] as $stopId) {
-                if (! isset($positions[$stopId]) || $positions[$stopId] <= $originIndex) {
-                    continue;
-                }
-
-                $best = $this->considerStop($best, $candidate, (string) $stopId, $pin, 'unloading');
-            }
-        }
-
-        return $best;
-    }
-
-    /**
-     * Closest usable stop on any available direction, used when the destination
-     * is pinned but no origin landmark has been chosen yet.
-     */
-    protected function nearestStopAnywhere(array $prepared, array $pin): ?array
-    {
-        $best = null;
-
-        foreach ($prepared as $candidate) {
-            foreach ($candidate['stops'] as $stopId) {
-                $best = $this->considerStop($best, $candidate, (string) $stopId, $pin, null);
-            }
-        }
-
-        return $best;
-    }
-
-    /**
-     * Best board/alight pair for two pinned spots on the same direction, so the
-     * total walking at both ends is as short as possible.
-     *
-     * @return array{0: array, 1: array}|null
-     */
-    protected function nearestStopPair(array $prepared, array $originPin, array $destinationPin): ?array
-    {
-        $best = null;
-
-        foreach ($prepared as $candidate) {
-            $stops = $candidate['stops'];
-            $count = count($stops);
-
-            for ($board = 0; $board < $count; $board++) {
-                $boardStopId = (string) $stops[$board];
-                $boardAccess = $this->stopAccess($boardStopId, $originPin, 'loading');
-
-                if ($boardAccess === null
-                    || $boardAccess['walk_metres'] === null
-                    || $boardAccess['walk_metres'] > self::MAX_WALK_METRES) {
-                    continue;
-                }
-
-                $boardLandmark = $this->data->landmarkById($boardStopId) ?? [];
-
-                for ($alight = $board + 1; $alight < $count; $alight++) {
-                    $alightStopId = (string) $stops[$alight];
-                    $alightAccess = $this->stopAccess($alightStopId, $destinationPin, 'unloading');
-
-                    if ($alightAccess === null
-                        || $alightAccess['walk_metres'] === null
-                        || $alightAccess['walk_metres'] > self::MAX_WALK_METRES) {
-                        continue;
-                    }
-
-                    $alightLandmark = $this->data->landmarkById($alightStopId) ?? [];
-                    $total = $boardAccess['walk_metres'] + $alightAccess['walk_metres'];
-
-                    if ($best === null || $total < $best['total']) {
                         $best = [
-                            'total' => $total,
-                            'origin' => $this->pinSummary($candidate, $boardStopId, $boardLandmark, $originPin, $boardAccess),
-                            'destination' => $this->pinSummary($candidate, $alightStopId, $alightLandmark, $destinationPin, $alightAccess),
+                            'metres' => $metres,
+                            'a' => ['lat' => $point['lat'], 'lng' => $point['lng'], 'along' => $point['along']],
+                            'b' => ['lat' => $candidate['lat'], 'lng' => $candidate['lng'], 'along' => $candidate['along']],
                         ];
                     }
                 }
             }
         }
 
-        return $best === null ? null : [$best['origin'], $best['destination']];
+        if ($best === null || $best['metres'] > $limit) {
+            return null;
+        }
+
+        return ['a' => $best['a'], 'b' => $best['b']];
+    }
+
+    /** Grid key for a coordinate. */
+    protected function cellKey(float $lat, float $lng, float $cell): string
+    {
+        return ((int) floor($lat / $cell)).':'.((int) floor($lng / $cell));
     }
 
     /**
-     * Keep whichever stop has the shortest acceptable walk from the pin.
+     * Every path vertex with its distance along the route.
      *
-     * Stops beyond MAX_WALK_METRES are ignored rather than offered as a long
-     * walk.
+     * @return array<int, array{lat: float, lng: float, along: float}>
      */
-    protected function considerStop(?array $best, array $candidate, string $stopId, array $pin, ?string $kind = null): ?array
+    protected function pathPoints(array $corridor): array
     {
-        $access = $this->stopAccess($stopId, $pin, $kind);
+        $points = [];
 
-        if ($access === null
-            || $access['walk_metres'] === null
-            || $access['walk_metres'] > self::MAX_WALK_METRES) {
-            return $best;
+        foreach ($corridor['coordinates'] as $index => $coordinate) {
+            $points[] = [
+                'lat' => (float) $coordinate[1],
+                'lng' => (float) $coordinate[0],
+                'along' => $corridor['cumulative'][$index],
+            ];
         }
 
-        if ($best !== null && $access['walk_metres'] >= $best['walk_metres']) {
-            return $best;
-        }
-
-        $landmark = $this->data->landmarkById($stopId) ?? [];
-
-        return $this->pinSummary($candidate, $stopId, $landmark, $pin, $access);
+        return $points;
     }
 
-    /** Shape a resolved pin/stop pair for the planner payload and map. */
-    protected function pinSummary(array $candidate, string $stopId, array $landmark, array $pin, array $access): array
+    /**
+     * Path vertices at or after a distance, plus the exact starting point.
+     *
+     * @return array<int, array{lat: float, lng: float, along: float}>
+     */
+    protected function pointsAfter(array $corridor, float $along): array
+    {
+        $points = [];
+        $start = $this->pointAlong($corridor, $along);
+        $points[] = $start;
+
+        foreach ($corridor['coordinates'] as $index => $coordinate) {
+            $pointAlong = $corridor['cumulative'][$index];
+
+            if ($pointAlong <= $along) {
+                continue;
+            }
+
+            $points[] = [
+                'lat' => (float) $coordinate[1],
+                'lng' => (float) $coordinate[0],
+                'along' => $pointAlong,
+            ];
+        }
+
+        return $points;
+    }
+
+    /**
+     * Build the transfer description between two corridors.
+     *
+     * A recorded transfer point that both routes serve is preferred, so the
+     * map and instructions point at a known place. Otherwise the physical
+     * meeting point of the two paths is used.
+     *
+     * @return array{a_point: array, b_point: array, info: array}|null
+     */
+    protected function transferBetween(array $from, array $fromPosition, array $to, array $toPosition): ?array
+    {
+        $fromRouteId = (string) ($from['route']['id'] ?? '');
+        $toRouteId = (string) ($to['route']['id'] ?? '');
+        $maxWalk = $this->transferWalkMetres();
+        $midLat = ($fromPosition['lat'] + $toPosition['lat']) / 2;
+        $midLng = ($fromPosition['lng'] + $toPosition['lng']) / 2;
+
+        $record = null;
+        $recordStop = null;
+        $recordDistance = null;
+
+        foreach ($this->data->transferPoints() as $candidate) {
+            $served = $candidate['served_by_route_ids'] ?? [];
+
+            if ($served !== []
+                && (! in_array($fromRouteId, $served, true) || ! in_array($toRouteId, $served, true))) {
+                continue;
+            }
+
+            $stop = $this->stopInfo($candidate['landmark_id'] ?? null);
+
+            if ($stop === null) {
+                continue;
+            }
+
+            $metres = $this->distanceMetres($midLat, $midLng, $stop['lat'], $stop['lng']);
+
+            if ($metres > $this->stopSnapMetres() + $maxWalk) {
+                continue;
+            }
+
+            if ($recordDistance === null || $metres < $recordDistance) {
+                $record = $candidate;
+                $recordStop = $stop;
+                $recordDistance = $metres;
+            }
+        }
+
+        if ($record !== null && $recordStop !== null) {
+            $fromStop = $this->corridorStop($from, $recordStop['id']) ?? $this->stopLocatedAt($from, $recordStop);
+            $toStop = $this->corridorStop($to, $recordStop['id']) ?? $this->stopLocatedAt($to, $recordStop);
+
+            if ($fromStop === null || $toStop === null) {
+                return null;
+            }
+
+            if ($fromStop['along'] < $fromPosition['along'] - $this->stopSnapMetres()) {
+                return null;
+            }
+
+            $walk = (int) round($this->distanceMetres($fromStop['lat'], $fromStop['lng'], $toStop['lat'], $toStop['lng']));
+
+            $aPoint = $this->pointAtStop($from, $fromStop, 'unloading', $walk);
+            $bPoint = $this->pointAtStop($to, $toStop, 'loading', $walk);
+
+            return [
+                'a_point' => $aPoint,
+                'b_point' => $bPoint,
+                'info' => $this->transferInfo($aPoint, $bPoint, $record, $walk, $from, $to),
+            ];
+        }
+
+        $aPoint = $this->transferAccess($from, $fromPosition, 'unloading');
+        $bPoint = $this->transferAccess($to, $toPosition, 'loading');
+        $walk = (int) round($this->distanceMetres($aPoint['lat'], $aPoint['lng'], $bPoint['lat'], $bPoint['lng']));
+
+        if ($walk > $maxWalk) {
+            return null;
+        }
+
+        $aPoint['walk_metres'] = $walk;
+        $bPoint['walk_metres'] = $walk;
+
+        return [
+            'a_point' => $aPoint,
+            'b_point' => $bPoint,
+            'info' => $this->transferInfo($aPoint, $bPoint, null, $walk, $from, $to),
+        ];
+    }
+
+    /** Find a stop on a corridor by id. */
+    protected function corridorStop(array $corridor, string $stopId): ?array
+    {
+        foreach ($corridor['stops'] as $stop) {
+            if ($stop['id'] === $stopId) {
+                return $stop;
+            }
+        }
+
+        return null;
+    }
+
+    /** Locate a stop record on a corridor's path. */
+    protected function stopLocatedAt(array $corridor, array $stop): ?array
+    {
+        $projection = $this->projectOnCorridor($corridor, $stop['lat'], $stop['lng']);
+
+        if ($projection === null || $projection['metres'] > $this->stopSnapMetres() * 2) {
+            return null;
+        }
+
+        return [
+            'id' => $stop['id'],
+            'name' => $stop['name'],
+            'lat' => $stop['lat'],
+            'lng' => $stop['lng'],
+            'along' => $projection['along'],
+            'offset' => $projection['metres'],
+        ];
+    }
+
+    /** A transfer access point, snapping to a nearby recorded stop if there is one. */
+    protected function transferAccess(array $corridor, array $position, string $kind): array
+    {
+        $best = null;
+
+        foreach ($corridor['stops'] as $stop) {
+            if (abs($stop['along'] - $position['along']) > $this->stopSnapMetres()) {
+                continue;
+            }
+
+            $metres = $this->distanceMetres($position['lat'], $position['lng'], $stop['lat'], $stop['lng']);
+
+            if ($best === null || $metres < $best['metres']) {
+                $best = ['metres' => $metres, 'stop' => $stop];
+            }
+        }
+
+        if ($best !== null) {
+            return $this->pointAtStop($corridor, $best['stop'], $kind, 0);
+        }
+
+        return [
+            'stop_id' => null,
+            'name' => 'Transfer point on '.($corridor['route']['code'] ?? 'route'),
+            'lat' => $position['lat'],
+            'lng' => $position['lng'],
+            'along' => $position['along'],
+            'walk_metres' => 0,
+            'curbside' => null,
+        ];
+    }
+
+    /** Shape a located stop as a leg endpoint. */
+    protected function pointAtStop(array $corridor, array $stop, string $kind, int $walk): array
     {
         return [
-            'stop_id' => $stopId,
-            'stop_name' => $landmark['name'] ?? null,
-            'stop_lat' => $access['lat'],
-            'stop_lng' => $access['lng'],
-            'walk_metres' => $access['walk_metres'],
-            'lat' => (float) $pin['lat'],
-            'lng' => (float) $pin['lng'],
-            'route_id' => $candidate['variant']['route_id'] ?? null,
-            'access_name' => $access['name'],
-            'loading_point' => $access['loading_point'],
+            'stop_id' => $stop['id'],
+            'name' => $stop['name'],
+            'lat' => $stop['lat'],
+            'lng' => $stop['lng'],
+            'along' => $stop['along'],
+            'walk_metres' => $walk,
+            'curbside' => $this->curbsideRecord($corridor, $stop, $kind),
+        ];
+    }
+
+    /** Descriptor for one transfer, used by markers, cards and instructions. */
+    protected function transferInfo(array $aPoint, array $bPoint, ?array $record, int $walk, array $from, array $to): array
+    {
+        $served = $record['served_by_route_ids'] ?? [
+            $from['route']['id'] ?? null,
+            $to['route']['id'] ?? null,
+        ];
+
+        return [
+            'landmark' => [
+                'id' => $aPoint['stop_id'],
+                'name' => $aPoint['name'],
+                'barangay' => null,
+                'lat' => $aPoint['lat'],
+                'lng' => $aPoint['lng'],
+            ],
+            'transfer_point' => [
+                'id' => $record['id'] ?? null,
+                'name' => $record['name'] ?? $aPoint['name'],
+                'description' => $record['description'] ?? null,
+                'served_by_route_ids' => array_values(array_filter($served)),
+                'lat' => $aPoint['lat'],
+                'lng' => $aPoint['lng'],
+            ],
+            'walk_metres' => $walk,
+            'from' => ['lat' => $aPoint['lat'], 'lng' => $aPoint['lng']],
+            'to' => ['lat' => $bPoint['lat'], 'lng' => $bPoint['lng']],
+            'routes' => [
+                $from['route']['code'] ?? null,
+                $to['route']['code'] ?? null,
+            ],
         ];
     }
 
     // ---------------------------------------------------------------------
-    // Commuter notices
+    // Building journeys
     // ---------------------------------------------------------------------
+
+    /**
+     * Build one ride leg: route details, cropped geometry, distance, boarding
+     * and alighting spots, active reroute and a fare estimate.
+     */
+    protected function buildLeg(array $corridor, array $board, array $alight, CarbonImmutable $now, string $category): array
+    {
+        $variant = $corridor['variant'];
+        $route = $corridor['route'];
+        $distance = max(0.0, ($alight['along'] - $board['along']) / 1000);
+
+        $fare = $this->fares->calculate(
+            $route['fare_reference'] ?? null,
+            $route['vehicle_type'] ?? 'jeepney',
+            $distance,
+            $category
+        );
+
+        $stopsBetween = 0;
+
+        foreach ($corridor['stops'] as $stop) {
+            if ($stop['along'] > $board['along'] && $stop['along'] <= $alight['along']) {
+                $stopsBetween++;
+            }
+        }
+
+        $reroute = $this->schedule->activeReroute($variant, $now);
+
+        return [
+            'route' => [
+                'id' => $route['id'] ?? null,
+                'code' => $route['code'] ?? null,
+                'name' => $route['name'] ?? null,
+                'vehicle_type' => $route['vehicle_type'] ?? 'jeepney',
+                'signage' => $route['signage'] ?? null,
+                'status' => $route['status'] ?? null,
+                'data_label' => $route['_meta'] ?? null,
+            ],
+            'variant' => [
+                'id' => $variant['id'] ?? null,
+                'direction' => $variant['direction'] ?? null,
+                'direction_label' => ($variant['direction'] ?? '') === 'return' ? 'Return' : 'Outbound',
+                'geometry_id' => $corridor['geometry_id'],
+                'schedule_id' => $variant['schedule_id'] ?? null,
+            ],
+            'schedule' => $corridor['schedule'] ? [
+                'id' => $corridor['schedule']['id'],
+                'name' => $corridor['schedule']['name'] ?? null,
+                'start_time' => $corridor['schedule']['start_time'] ?? null,
+                'end_time' => $corridor['schedule']['end_time'] ?? null,
+                'days' => $corridor['schedule']['days'] ?? [],
+            ] : null,
+            'board' => $this->legEndpoint($board, 'boarding_point'),
+            'alight' => $this->legEndpoint($alight, 'dropoff_point'),
+            'stop_count' => $stopsBetween,
+            'distance_km' => round($distance, 2),
+            'estimated_minutes' => max(3, (int) round(($distance / 18) * 60) + 4),
+            'geometry' => [
+                'type' => 'LineString',
+                'coordinates' => $this->geometryBetween($corridor, $board['along'], $alight['along']),
+            ],
+            'geometry_warning' => null,
+            'reroute' => $reroute ? [
+                'id' => $reroute['id'] ?? null,
+                'reason' => $reroute['reason'] ?? null,
+                'authorization_ref' => $reroute['authorization_ref'] ?? null,
+                'end_at' => $reroute['end_at'] ?? null,
+            ] : null,
+            'fare' => $fare,
+            'is_sample' => (bool) $fare['is_sample'] || ($route['status'] ?? null) !== 'published',
+        ];
+    }
+
+    /** Shape a boarding/alighting point as a leg endpoint. */
+    protected function legEndpoint(array $point, string $key): array
+    {
+        $curbside = $point['curbside'] ?? null;
+
+        return [
+            'landmark' => [
+                'id' => $point['stop_id'],
+                'name' => $point['name'],
+                'barangay' => null,
+                'lat' => $point['lat'],
+                'lng' => $point['lng'],
+            ],
+            $key => $curbside === null ? null : [
+                'id' => $curbside['id'] ?? null,
+                'name' => $curbside['name'] ?? $point['name'],
+                'description' => $curbside['description'] ?? null,
+                'kind' => $curbside['kind'] ?? 'both',
+                'lat' => $curbside['lat'],
+                'lng' => $curbside['lng'],
+            ],
+            'walk_metres' => (int) ($point['walk_metres'] ?? 0),
+        ];
+    }
+
+    /**
+     * Assemble a journey payload: legs, transfers, markers, walking segments,
+     * fare, distance and a plain-language summary.
+     */
+    protected function assembleJourney(array $legs, array $transfers, array $origin, array $destination): array
+    {
+        $walkLegs = [];
+        $firstLeg = $legs[0];
+        $lastLeg = $legs[count($legs) - 1];
+
+        $originWalk = (int) ($firstLeg['board']['walk_metres'] ?? 0);
+
+        if ($originWalk > 15) {
+            $walkLegs[] = [
+                'kind' => 'origin',
+                'label' => 'Walk to '.($firstLeg['board']['landmark']['name'] ?? 'your boarding point'),
+                'metres' => $originWalk,
+                'from' => ['lat' => $origin['lat'], 'lng' => $origin['lng']],
+                'to' => ['lat' => $firstLeg['board']['landmark']['lat'], 'lng' => $firstLeg['board']['landmark']['lng']],
+            ];
+        }
+
+        foreach ($transfers as $transfer) {
+            if ((int) ($transfer['walk_metres'] ?? 0) <= 15) {
+                continue;
+            }
+
+            $walkLegs[] = [
+                'kind' => 'transfer',
+                'label' => 'Walk between routes at '.($transfer['landmark']['name'] ?? 'the transfer point'),
+                'metres' => (int) $transfer['walk_metres'],
+                'from' => $transfer['from'],
+                'to' => $transfer['to'],
+            ];
+        }
+
+        $destinationWalk = (int) ($lastLeg['alight']['walk_metres'] ?? 0);
+
+        if ($destinationWalk > 15) {
+            $walkLegs[] = [
+                'kind' => 'destination',
+                'label' => 'Walk to your destination',
+                'metres' => $destinationWalk,
+                'from' => ['lat' => $lastLeg['alight']['landmark']['lat'], 'lng' => $lastLeg['alight']['landmark']['lng']],
+                'to' => ['lat' => $destination['lat'], 'lng' => $destination['lng']],
+            ];
+        }
+
+        $markers = [[
+            'label' => 'A',
+            'kind' => 'origin',
+            'landmark' => $this->markerLandmark($origin),
+            'name' => $origin['name'],
+            'lat' => $origin['lat'],
+            'lng' => $origin['lng'],
+        ]];
+
+        foreach ($transfers as $index => $transfer) {
+            $markers[] = [
+                'label' => $this->markerLabel($index + 1),
+                'kind' => 'transfer',
+                'landmark' => $transfer['landmark'],
+                'name' => $transfer['landmark']['name'] ?? 'Transfer',
+                'lat' => $transfer['landmark']['lat'] ?? null,
+                'lng' => $transfer['landmark']['lng'] ?? null,
+            ];
+        }
+
+        $markers[] = [
+            'label' => $this->markerLabel(count($transfers) + 1),
+            'kind' => 'destination',
+            'landmark' => $this->markerLandmark($destination),
+            'name' => $destination['name'],
+            'lat' => $destination['lat'],
+            'lng' => $destination['lng'],
+        ];
+
+        $transportKm = 0.0;
+        foreach ($legs as $leg) {
+            $transportKm += (float) $leg['distance_km'];
+        }
+
+        $walkMetres = array_sum(array_map(fn (array $walk) => (int) $walk['metres'], $walkLegs));
+
+        return [
+            'id' => 'journey-'.md5($this->journeyKeySeed($legs, $transfers)),
+            'type' => count($legs) === 1 ? 'direct' : 'transfer',
+            'summary' => $this->summary($legs, $transfers),
+            'legs' => $legs,
+            'transfer' => $transfers[0] ?? null,
+            'transfers' => $transfers,
+            'walk_legs' => $walkLegs,
+            'walk_metres' => $walkMetres,
+            'transport_km' => round($transportKm, 2),
+            'markers' => $markers,
+            'fare' => $this->fares->total(array_map(fn (array $leg) => $leg['fare'], $legs)),
+            // Walking is expensive: one metre on foot counts for about three
+            // metres in a vehicle, so a slightly longer ride that boards at the
+            // kerb beats a shorter ride with a long walk to reach it.
+            'sort_score' => ($transportKm * 1000) + ($walkMetres * 3) + (count($legs) - 1) * 300,
+            'is_sample' => (bool) array_filter($legs, fn (array $leg) => (bool) ($leg['is_sample'] ?? false)),
+        ];
+    }
+
+    /** Marker letters A, B, C… (never more than a few transfers). */
+    protected function markerLabel(int $index): string
+    {
+        return chr(65 + min(25, $index));
+    }
+
+    /** A labelled map marker built from a place. */
+    protected function markerLandmark(array $place): array
+    {
+        return [
+            'id' => $place['id'] ?? null,
+            'name' => $place['name'],
+            'barangay' => null,
+            'lat' => $place['lat'],
+            'lng' => $place['lng'],
+        ];
+    }
+
+    /** Walk context attached to a journey for the map pins and instructions. */
+    protected function pinContext(array $place, array $endpoint, ?string $routeId): array
+    {
+        $landmark = $endpoint['landmark'];
+        $curbside = $endpoint['boarding_point'] ?? $endpoint['dropoff_point'] ?? null;
+
+        return [
+            'stop_id' => $landmark['id'] ?? null,
+            'stop_name' => $landmark['name'] ?? null,
+            'stop_lat' => $landmark['lat'] ?? null,
+            'stop_lng' => $landmark['lng'] ?? null,
+            'walk_metres' => (int) ($endpoint['walk_metres'] ?? 0),
+            'lat' => $place['lat'],
+            'lng' => $place['lng'],
+            'route_id' => $routeId,
+            'access_name' => $curbside['name'] ?? $landmark['name'] ?? null,
+        ];
+    }
+
+    /** Plain-language journey summary. */
+    protected function summary(array $legs, array $transfers): string
+    {
+        if (count($legs) === 1) {
+            $leg = $legs[0];
+            $signage = trim((string) ($leg['route']['signage'] ?? ''));
+
+            // Riders identify a vehicle by its signboard, so the summary uses
+            // the stored signage instead of the vehicle name and route code.
+            $ride = $signage !== ''
+                ? $signage
+                : 'the '.$this->vehicleLabel($leg['route']['vehicle_type'] ?? null)
+                    .' on route '.($leg['route']['code'] ?? '');
+
+            $from = $this->summaryPlaceName($leg['board']['landmark'] ?? null);
+            $to = $this->summaryPlaceName($leg['alight']['landmark'] ?? null);
+
+            // A loop, or a boarding/alighting point on the open road, has no
+            // named ends; naming the same generic spot twice reads as nonsense.
+            if ($from !== null && $to !== null && $from !== $to) {
+                return 'Ride '.$ride.' from '.$from.' to '.$to.'.';
+            }
+
+            if ($from !== null) {
+                return 'Ride '.$ride.' from '.$from.'.';
+            }
+
+            if ($to !== null) {
+                return 'Ride '.$ride.' to '.$to.'.';
+            }
+
+            return 'Ride '.$ride.'.';
+        }
+
+        return 'Take '.count($legs).' rides: '
+            .implode(' → ', array_map(
+                fn (array $leg) => ($leg['route']['code'] ?? 'route')
+                    .' to '.($leg['alight']['landmark']['name'] ?? 'the transfer point'),
+                $legs
+            )).'.';
+    }
+
+    /**
+     * End name for a summary sentence.
+     *
+     * "Along route ..." is the planner's label for a position on the road, not
+     * a place a rider would recognise, so it is omitted from the summary.
+     */
+    protected function summaryPlaceName(?array $landmark): ?string
+    {
+        $name = trim((string) ($landmark['name'] ?? ''));
+
+        if ($name === '' || str_starts_with($name, 'Along route ')) {
+            return null;
+        }
+
+        return $name;
+    }
+
+    /** Stable key for a journey, used to keep the cheapest variant of each chain. */
+    protected function journeyKey(array $journey): string
+    {
+        return $this->journeyKeySeed($journey['legs'] ?? [], $journey['transfers'] ?? []);
+    }
+
+    /**
+     * Route chain plus transfer stops, so the same itinerary discovered from
+     * two directions is only shown once.
+     */
+    protected function journeyKeySeed(array $legs, array $transfers): string
+    {
+        $routes = array_map(
+            fn (array $leg) => ($leg['route']['id'] ?? '').':'.($leg['variant']['direction'] ?? ''),
+            $legs
+        );
+
+        $stops = array_map(
+            fn (array $transfer) => $transfer['landmark']['id'] ?? $transfer['landmark']['name'] ?? '',
+            $transfers
+        );
+
+        return implode('>', $routes).'|'.implode('>', $stops);
+    }
+
+    /**
+     * Finish a journey: drop internal keys, add instructions and totals.
+     */
+    protected function finalise(array $journey): array
+    {
+        unset($journey['sort_score']);
+
+        $journey['instructions'] = $this->instructions->build($journey);
+        $journey['leg_count'] = count($journey['legs']);
+        $journey['estimated_minutes'] = array_sum(array_map(
+            fn (array $leg) => (int) ($leg['estimated_minutes'] ?? 0),
+            $journey['legs']
+        )) + (int) round(($journey['walk_metres'] ?? 0) / 75);
+
+        return $journey;
+    }
+
+    // ---------------------------------------------------------------------
+    // Messages and notices
+    // ---------------------------------------------------------------------
+
+    /** Friendly explanation when no combination of routes works. */
+    protected function noJourneyMessage(array $origin, array $destination): string
+    {
+        if ($this->corridors === []) {
+            return 'No jeepney or multicab route is in service at this time. Check the schedule and try again during operating hours.';
+        }
+
+        $destinationGap = $this->nearestCorridorMetres($destination);
+
+        if ($destination['pin'] && $destinationGap !== null && $destinationGap > $this->maxWalkMetres()) {
+            return 'No available route passes near your pinned destination. Try pinning a spot closer to a road that a jeepney or multicab route follows.';
+        }
+
+        $originGap = $this->nearestCorridorMetres($origin);
+
+        if ($origin['pin'] && $originGap !== null && $originGap > $this->maxWalkMetres()) {
+            return 'No available route passes near your pinned starting point. Try pinning a spot closer to a road that a jeepney or multicab route follows.';
+        }
+
+        return 'No available jeepney or multicab combination can serve this journey right now. Try a nearby starting point or destination, or check again when more routes are in service.';
+    }
+
+    /** Straight-line distance from a place to the closest active route path, in metres. */
+    protected function nearestCorridorMetres(array $place): ?int
+    {
+        $best = null;
+
+        foreach ($this->corridors as $corridor) {
+            $projection = $this->projectOnCorridor($corridor, $place['lat'], $place['lng']);
+
+            if ($projection === null) {
+                continue;
+            }
+
+            if ($best === null || $projection['metres'] < $best) {
+                $best = $projection['metres'];
+            }
+        }
+
+        return $best === null ? null : (int) round($best);
+    }
 
     /**
      * Rush-hour advisories configured in config/sakay.php.
@@ -702,7 +1634,7 @@ class RouteMatcher
                 'kind' => 'rush_hour',
                 'title' => 'Rush hour: '.ucfirst($label),
                 'detail' => 'It is the '.$label.($windowLabel ? ' ('.$windowLabel.')' : '')
-                    .' on a weekday. Vehicles may be full and run late, so allow extra time and expect busy loading points.'
+                    .' on a weekday. Vehicles may be full and run late, so allow extra time and expect busy stops.'
                     .' Sample estimate – not an official service alert.',
                 'start_time' => $window['start_time'] ?? null,
                 'end_time' => $window['end_time'] ?? null,
@@ -713,30 +1645,57 @@ class RouteMatcher
     }
 
     /**
-     * Active, verified one-way rules on a road that serves this trip.
+     * Active one-way rules on any route used by the returned journeys.
      *
      * @return array<int, array>
      */
-    protected function oneWayNotices(array $prepared, array $origin, array $destination, CarbonImmutable $now): array
+    protected function restrictionNotices(array $journeys, CarbonImmutable $now): array
     {
-        $relevantRoutes = [];
+        $routeIds = [];
 
-        foreach ($prepared as $candidate) {
-            $stops = $candidate['stops'];
+        foreach ($journeys as $journey) {
+            foreach ($journey['legs'] as $leg) {
+                $routeId = $leg['route']['id'] ?? null;
 
-            if (! in_array($origin['id'] ?? null, $stops, true)
-                && ! in_array($destination['id'] ?? null, $stops, true)) {
-                continue;
-            }
-
-            $routeId = $candidate['variant']['route_id'] ?? null;
-
-            if ($routeId !== null) {
-                $relevantRoutes[$routeId] = true;
+                if ($routeId !== null) {
+                    $routeIds[$routeId] = true;
+                }
             }
         }
 
-        if ($relevantRoutes === []) {
+        return $this->restrictionNoticesForRoutes($routeIds, $now);
+    }
+
+    /**
+     * Active one-way rules near either end of a search that found nothing, so
+     * the commuter learns why a normally usable road is unavailable.
+     *
+     * @return array<int, array>
+     */
+    protected function restrictionNoticesForNearbyRoutes(array $origin, array $destination, CarbonImmutable $now): array
+    {
+        $routeIds = [];
+
+        foreach ($this->corridors as $corridor) {
+            $from = $this->projectOnCorridor($corridor, $origin['lat'], $origin['lng']);
+            $to = $this->projectOnCorridor($corridor, $destination['lat'], $destination['lng']);
+
+            if (($from !== null && $from['metres'] <= $this->maxWalkMetres())
+                || ($to !== null && $to['metres'] <= $this->maxWalkMetres())) {
+                $routeIds[(string) ($corridor['route']['id'] ?? '')] = true;
+            }
+        }
+
+        return $this->restrictionNoticesForRoutes($routeIds, $now);
+    }
+
+    /**
+     * @param  array<string, bool>  $routeIds
+     * @return array<int, array>
+     */
+    protected function restrictionNoticesForRoutes(array $routeIds, CarbonImmutable $now): array
+    {
+        if ($routeIds === []) {
             return [];
         }
 
@@ -757,7 +1716,7 @@ class RouteMatcher
             foreach ((array) ($restriction['prohibited_variant_ids'] ?? []) as $variantId) {
                 $routeId = $variantRoutes[(string) $variantId] ?? null;
 
-                if ($routeId !== null && isset($relevantRoutes[$routeId])) {
+                if ($routeId !== null && isset($routeIds[$routeId])) {
                     $affectsTrip = true;
                     break;
                 }
@@ -771,6 +1730,7 @@ class RouteMatcher
             $windowLabel = $this->timeWindow($restriction['start_time'] ?? null, $restriction['end_time'] ?? null);
 
             $notices[] = [
+                'id' => $restriction['id'] ?? null,
                 'kind' => 'one_way',
                 'title' => 'Road change: one-way on '.$road,
                 'detail' => 'A verified one-way rule is active'
@@ -785,6 +1745,28 @@ class RouteMatcher
         }
 
         return $notices;
+    }
+
+    /**
+     * Merge notice lists without showing the same advisory twice.
+     *
+     * @return array<int, array>
+     */
+    protected function mergeNotices(array ...$groups): array
+    {
+        $merged = [];
+
+        foreach ($groups as $group) {
+            foreach ($group as $notice) {
+                $key = ($notice['kind'] ?? '').'|'.($notice['id'] ?? '').'|'.($notice['title'] ?? '');
+
+                if (! isset($merged[$key])) {
+                    $merged[$key] = $notice;
+                }
+            }
+        }
+
+        return array_values($merged);
     }
 
     /** Format a notice window such as "4:00 PM – 7:00 PM". */
@@ -815,9 +1797,7 @@ class RouteMatcher
         return $hour12.':'.str_pad($matches[2], 2, '0', STR_PAD_LEFT).' '.$suffix;
     }
 
-    /**
-     * Readable day list for a notice.
-     */
+    /** Readable day list for a notice. */
     protected function dayList(array $days): string
     {
         $labels = ['mon' => 'Mon', 'tue' => 'Tue', 'wed' => 'Wed', 'thu' => 'Thu', 'fri' => 'Fri', 'sat' => 'Sat', 'sun' => 'Sun'];
@@ -846,171 +1826,49 @@ class RouteMatcher
         return implode(', ', $normalized);
     }
 
-    /** Attach resolved pin details to a journey so the UI can show walking steps. */
-    protected function attachPins(array $journey, ?array $originPin, ?array $destinationPin): array
+    // ---------------------------------------------------------------------
+    // Small helpers
+    // ---------------------------------------------------------------------
+
+    /** Average walking distance a commuter accepts to reach a route. */
+    protected function maxWalkMetres(): int
     {
-        if ($originPin !== null) {
-            $journey['origin_pin'] = $originPin;
-        }
-
-        if ($destinationPin !== null) {
-            $journey['destination_pin'] = $destinationPin;
-        }
-
-        return $journey;
+        return max(50, (int) config('sakay.planner.max_walk_metres', 1500));
     }
 
-    /**
-     * Build one ride leg: route details, trimmed geometry, distance, stops,
-     * active reroute and an estimated fare.
-     *
-     * The geometry is trimmed to the ridden segment; a leg without stored
-     * geometry still prices by fallback distance and carries a warning.
-     */
-    protected function buildLeg(array $candidate, string $boardId, string $alightId, CarbonImmutable $now, string $category): array
+    /** Walking distance allowed between two connecting routes. */
+    protected function transferWalkMetres(): int
     {
-        $variant = $candidate['variant'];
-        $route = $variant['_route'] ?? $this->data->routeById($variant['route_id']) ?? [];
-        $stops = $candidate['stops'];
-        $board = $this->data->landmarkById($boardId) ?? [];
-        $alight = $this->data->landmarkById($alightId) ?? [];
-
-        $geometryId = $this->schedule->effectiveGeometryId($variant, $now);
-        $legGeometry = $this->geometry->legGeometry($geometryId, $board, $alight);
-        $distance = (float) $legGeometry['distance_km'];
-
-        $fare = $this->fares->calculate(
-            $route['fare_reference'] ?? null,
-            $route['vehicle_type'] ?? 'jeepney',
-            $distance,
-            $category
-        );
-
-        $boardIndex = array_search($boardId, $stops, true);
-        $alightIndex = array_search($alightId, $stops, true);
-        $stopCount = ($boardIndex !== false && $alightIndex !== false) ? max(0, $alightIndex - $boardIndex) : 0;
-
-        $reroute = $this->schedule->activeReroute($variant, $now);
-        $schedule = $variant['_schedule'] ?? $this->data->scheduleById($variant['schedule_id'] ?? null);
-
-        return [
-            'route' => [
-                'id' => $route['id'] ?? null,
-                'code' => $route['code'] ?? null,
-                'name' => $route['name'] ?? null,
-                'vehicle_type' => $route['vehicle_type'] ?? 'jeepney',
-                'signage' => $route['signage'] ?? null,
-                'status' => $route['status'] ?? null,
-                'data_label' => $route['_meta'] ?? null,
-            ],
-            'variant' => [
-                'id' => $variant['id'] ?? null,
-                'direction' => $variant['direction'] ?? null,
-                'direction_label' => ($variant['direction'] ?? '') === 'return' ? 'Return' : 'Outbound',
-                'geometry_id' => $geometryId,
-                'schedule_id' => $variant['schedule_id'] ?? null,
-            ],
-            'schedule' => $schedule ? [
-                'id' => $schedule['id'],
-                'name' => $schedule['name'] ?? null,
-                'start_time' => $schedule['start_time'] ?? null,
-                'end_time' => $schedule['end_time'] ?? null,
-                'days' => $schedule['days'] ?? [],
-            ] : null,
-            'board' => [
-                'landmark' => $this->landmarkSummary($board),
-                'boarding_point' => $this->data->boardingPointFor(
-                    (string) ($route['id'] ?? ''),
-                    (string) ($variant['direction'] ?? ''),
-                    $boardId
-                ),
-            ],
-            'alight' => [
-                'landmark' => $this->landmarkSummary($alight),
-                'dropoff_point' => $this->data->dropoffPointFor(
-                    (string) ($route['id'] ?? ''),
-                    (string) ($variant['direction'] ?? ''),
-                    $alightId
-                ),
-            ],
-            'stop_count' => $stopCount,
-            'distance_km' => round($distance, 2),
-            'estimated_minutes' => max(3, (int) round(($distance / 18) * 60) + 4),
-            'geometry' => $legGeometry['geometry'],
-            'geometry_warning' => $legGeometry['warning'] ?? null,
-            'reroute' => $reroute ? [
-                'id' => $reroute['id'] ?? null,
-                'reason' => $reroute['reason'] ?? null,
-                'authorization_ref' => $reroute['authorization_ref'] ?? null,
-                'end_at' => $reroute['end_at'] ?? null,
-            ] : null,
-            'fare' => $fare,
-            'is_sample' => (bool) $fare['is_sample'] || $route['status'] !== 'published',
-        ];
+        return max(50, (int) config('sakay.planner.transfer_walk_metres', 400));
     }
 
-    /** One-sentence description of a direct ride. */
-    protected function directSummary(array $leg): string
+    /** How close a projected point must be to a recorded stop to use it. */
+    protected function stopSnapMetres(): int
     {
-        return 'Ride the '.$this->vehicleLabel($leg['route']['vehicle_type'] ?? null)
-            .' on route '.($leg['route']['code'] ?? '')
-            .' from '.($leg['board']['landmark']['name'] ?? 'your origin')
-            .' to '.($leg['alight']['landmark']['name'] ?? 'your destination').'.';
+        return max(20, (int) config('sakay.planner.stop_snap_metres', 250));
     }
 
-    /** One-sentence description of a two-ride journey. */
-    protected function transferSummary(array $firstLeg, array $secondLeg, array $transferPoint): string
+    /** Maximum number of transfers to search for. */
+    protected function maxTransfers(): int
     {
-        return 'Ride route '.($firstLeg['route']['code'] ?? '')
-            .' to '.($transferPoint['name'] ?? $firstLeg['alight']['landmark']['name'])
-            .', then transfer to route '.($secondLeg['route']['code'] ?? '')
-            .' to '.($secondLeg['alight']['landmark']['name'] ?? 'your destination').'.';
+        return min(3, max(0, (int) config('sakay.planner.max_transfers', 2)));
     }
 
-    /**
-     * Finish a journey: drop the internal sort key, add plain-language
-     * instructions, leg count and total estimated minutes.
-     */
-    protected function finalise(array $journey): array
+    /** True when the value looks like a map pin with numeric lat/lng. */
+    protected function isPin(?array $pin): bool
     {
-        unset($journey['sort_distance']);
-
-        $journey['instructions'] = $this->instructions->build($journey);
-        $journey['leg_count'] = count($journey['legs']);
-        $journey['estimated_minutes'] = array_sum(array_map(
-            fn (array $leg) => (int) ($leg['estimated_minutes'] ?? 0),
-            $journey['legs']
-        ));
-
-        return $journey;
+        return is_array($pin)
+            && is_numeric($pin['lat'] ?? null)
+            && is_numeric($pin['lng'] ?? null);
     }
 
-    /** A labelled map marker (A/B or A/B/C) built from a landmark. */
-    protected function marker(string $label, string $kind, array $landmark): array
+    /** Straight-line distance between two coordinates, in metres. */
+    protected function distanceMetres(float $latFrom, float $lngFrom, float $latTo, float $lngTo): float
     {
-        return [
-            'label' => $label,
-            'kind' => $kind,
-            'landmark' => $landmark,
-            'name' => $landmark['name'] ?? null,
-            'lat' => $landmark['lat'] ?? null,
-            'lng' => $landmark['lng'] ?? null,
-        ];
+        return RouteGeometryService::haversineKm($latFrom, $lngFrom, $latTo, $lngTo) * 1000;
     }
 
-    /** The landmark fields exposed to the planner UI. */
-    protected function landmarkSummary(array $landmark): array
-    {
-        return [
-            'id' => $landmark['id'] ?? null,
-            'name' => $landmark['name'] ?? null,
-            'barangay' => $landmark['barangay'] ?? null,
-            'lat' => $landmark['lat'] ?? null,
-            'lng' => $landmark['lng'] ?? null,
-        ];
-    }
-
-    /** Readable vehicle noun for summaries and instructions. */
+    /** Readable vehicle noun for summaries. */
     protected function vehicleLabel(?string $type): string
     {
         return match ($type) {

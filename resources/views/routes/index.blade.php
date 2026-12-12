@@ -149,7 +149,10 @@
                                 @endif
 
                                 <a class="route-card__link" href="{{ route('routes.show', $route['code']) }}">
-                                    Route details and map <span aria-hidden="true">→</span>
+                                    Route details and map
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                        <path d="M5 12h14m0 0-5-5m5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
                                 </a>
                             </article>
                         @endforeach

@@ -25,7 +25,7 @@ class PlannerController extends Controller
      * Render the planner form with landmarks, fare categories and the current
      * Asia/Manila time (the optional override is a local testing aid).
      */
-    public function index()
+    public function index(RouteMatcher $matcher)
     {
         $landmarks = $this->data->landmarks();
         usort($landmarks, fn (array $a, array $b) => strcasecmp($a['name'] ?? '', $b['name'] ?? ''));
@@ -35,6 +35,7 @@ class PlannerController extends Controller
 
         return view('planner', [
             'landmarks' => $landmarks,
+            'network' => $matcher->network(),
             'categories' => collect(FareCalculator::categories())->map(fn (string $category) => [
                 'value' => $category,
                 'label' => FareCalculator::categoryLabel($category),

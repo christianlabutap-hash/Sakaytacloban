@@ -66,7 +66,12 @@
                 accounts, then change their passwords before real use.
             </p>
 
-            <a class="login-back" href="{{ route('landing') }}">← Back to the commuter site</a>
+            <a class="login-back" href="{{ route('landing') }}">
+                <svg class="icon icon--small" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M19 12H5m0 0 6-6m-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Back to the commuter site
+            </a>
         </div>
     </main>
 @endsection

@@ -51,6 +51,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Journey matching
+    |--------------------------------------------------------------------------
+    | The planner projects any picked point onto the stored route geometry, so
+    | a commuter is not required to pick a landmark, terminal or loading point.
+    |
+    | max_walk_metres      How far a commuter may walk from a picked point to
+    |                      the route they board or leave.
+    | transfer_walk_metres How far they may walk between two connecting routes.
+    | stop_snap_metres     Use a recorded stop when the route passes this close
+    |                      to the picked point; otherwise the exact road point.
+    | max_transfers        Extra rides searched for after the first one.
+    */
+    'planner' => [
+        'max_walk_metres' => (int) env('SAKAY_MAX_WALK_METRES', 1500),
+        'transfer_walk_metres' => (int) env('SAKAY_TRANSFER_WALK_METRES', 400),
+        'stop_snap_metres' => (int) env('SAKAY_STOP_SNAP_METRES', 250),
+        'max_transfers' => (int) env('SAKAY_MAX_TRANSFERS', 2),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Rush hour windows
     |--------------------------------------------------------------------------
     | These sample weekday windows drive the rush-hour notice commuters see in

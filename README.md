@@ -138,13 +138,9 @@ Filter by **Jeepneys** or **Multicabs**, then open a route's map editor.
    planner uses: travel is only allowed from an earlier stop to a later one, and the order
    drives boarding/drop-off instructions. Removing every stop is saved as an empty list.
    Set the **variant status** on the same form.
-6. Place **boarding and drop-off points** with the two placement buttons: click the exact
-   waiting/unloading spot on the map, confirm the served landmark, name the point and save.
-   Existing points appear as map markers and can be removed from the sidebar. The clicked
-   coordinate is stored (`lat`/`lng`) and used by the commuter map, while the point still
-   belongs to a landmark the direction serves, so journey planning can use it. A landmark
-   that is not one of the direction's stops is rejected, as is a second point at the same
-   landmark for the same direction.
+6. The stop order is the boarding and drop-off reference. Landmarks are the single place
+   register, so there is no separate point-placement step: a commuter can board or alight
+   at any landmark in the direction's stop order, or anywhere along the saved path.
 7. Repeat for the return direction. It is never mirrored automatically. To save time, use
    **Create reverse direction** on an existing direction: it copies the stored path and stop
    order into the opposite direction on the **same schedule window**, reverses both the path
@@ -153,19 +149,19 @@ Filter by **Jeepneys** or **Multicabs**, then open a route's map editor.
    when the two directions are not simple opposites.
 8. A publisher verifies and publishes the route.
 
-## 4b. Pinning loading and unloading points
+## 4b. Boarding anywhere along the route
 
-Admin → **Loading points** (`/admin/loading-points`) records where vehicles actually stop
-for passengers. Tap the map to drop a pin at the exact curbside spot, choose whether it is
-a **loading** point (pick up), **unloading** point (drop off) or **both**, attach it to the
-landmark/stop it serves, and save. Existing pins are drawn by type, and the page ranks the
-barangays where the most loading and unloading points are pinned. All pins are sample data
-until TOMECO field-checks them.
+Landmark Management is the single register for loading and unloading areas; there is no
+separate Points page. The drawn route path is still the reference: the planner projects the
+commuter's points onto each active path and picks a boarding and drop-off position on the
+road. A recorded stop (landmark) near that position is preferred, and a legacy curbside
+record is used for its name when one exists, but neither is required. The walking step shows
+the straight-line distance from the pinned spot to the chosen position and states that it is
+an estimate.
 
-The commuter planner resolves a pinned spot to the nearest recorded loading or unloading
-point within about 500 m, falling back to the stop landmark when no curbside pin exists. The
-walking step names that point and shows the straight-line estimate. The admin map is only a
-placement aid; it never writes transportation data itself.
+Route restrictions, schedules and temporary reroutes still apply. Only published routes
+with an active schedule and a drawn path are used, and no stop, route or availability is
+invented when the stored data has none.
 
 A variant is offered to commuters only when all of the following are true: the variant and
 its route are `published`/`verified`, its schedule is active at the current Asia/Manila
@@ -195,13 +191,11 @@ road path of at least two points**. An unmapped or draft variant is never shown.
   **Asia/Manila** time, inside their effective dates, and not blocked by an active
   verified restriction.
 - Approved temporary reroutes replace geometry/stops only inside their start/end period.
-- A pinned spot (GPS or a map tap) is not a landmark. It resolves to the nearest
-  **loading point** (for a starting spot) or **unloading point** (for a destination) pinned
-  by TOMECO personnel on the road, within about 500 m, falling back to the stop itself when
-  no curbside point has been recorded. The planner adds a walking step to that exact spot.
-  Both ends can be pinned: the board/alight pair on one direction with the shortest total
-  walk wins, and a pin more than about 500 m from every loading/unloading point and stop is
-  rejected with a message.
+- A pinned spot (GPS or a map tap) is not a landmark. It is projected onto every active
+  route path; a recorded stop near the projection is preferred, otherwise the exact road
+  position is used. The planner adds a walking step to that position. Both ends can be
+  pinned, and a pin farther than the configured walk limit from every active path is
+  rejected with a friendly message.
 - `/routes` lists only `published`/`verified` routes. Each card shows the vehicle type, corridor, operating windows and stop names. Search matches the route code, name, description and stop names, and the vehicle filter separates jeepneys from multicabs. A route with any variant available at the current Asia/Manila time is marked **In service now**. Status is evaluated once per request and shown with its timestamp.
 - `/routes/{code}` opens one published route: every visible direction window with its day/time range and effective dates, the ordered stop list the planner uses, the stored fare reference (base fare, base distance and per-kilometre rate) and a Leaflet map. The map draws one direction at a time from the stored GeoJSON path and numbers the stops in travel order; no path is invented. Draft routes and draft variants are never listed or rendered.
 - Every plan also carries commuter notices: a rush-hour message when the search falls in a
@@ -229,9 +223,9 @@ road path of at least two points**. An unmapped or draft variant is never shown.
    keeps only variants that `variantIsAvailable()` accepts — published route and variant,
    a drawn path, an active schedule, and no blocking restriction. Active reroute stops are
    used instead of the variant's own stops.
-4. **Pins.** If an end has no landmark, the matcher resolves the pin to the nearest recorded
-   loading/unloading point (falling back to the stop itself) within 500 m. When both ends
-   are pinned, it picks the board/alight pair on one direction with the shortest total walk.
+4. **Pins.** If an end has no landmark, the matcher projects it onto each active route path.
+   A nearby recorded stop is preferred, otherwise the road position itself becomes the
+   boarding or drop-off point, provided it is inside the configured walk limit.
 5. **Search.** Direct variants whose stop order visits the origin before the destination are
    built first; only when none exist does the matcher look for a shared recorded transfer
    point served by both routes. Each leg uses stored geometry
@@ -264,8 +258,7 @@ road path of at least two points**. An unmapped or draft variant is never shown.
 | `app/Http/Controllers/PublicRouteController.php` | Public route directory (`/routes`, `/routes/{code}`) |
 | `app/Http/Controllers/Admin/AdminMapController.php` | Vehicle-type route mapping overview (`/admin/map`) |
 | `app/Http/Controllers/Admin/AdminMapEditorController.php` | Direction creation, geometry drawing/saving, optional snapping |
-| `app/Http/Controllers/Admin/AdminLoadingPointController.php` | Pin loading/unloading points on the map (`/admin/loading-points`) |
-| `app/Http/Controllers/Admin/*` | Dashboard, routes, landmarks, stops, loading points, fares, schedules, restrictions, reroutes, history, data |
+| `app/Http/Controllers/Admin/*` | Dashboard, routes, landmarks, stops, fares, schedules, restrictions, reroutes, history, data |
 
 ### Frontend files
 
@@ -280,8 +273,7 @@ public/js/fare-display.js        Fare formatting and sample labelling
 public/js/journey-instructions.js Step list
 public/js/app.js                 Planner orchestration
 public/js/route-directory-map.js  Route detail map: one direction at a time, numbered stops
-public/js/admin-route-editor.js  Manual drawing, point editing, undo, optional snapping
-public/js/admin-loading-points.js  Pin loading/unloading points on the admin map
+public/js/admin-route-editor.js  Manual drawing, vertex editing, undo, optional snapping
 ```
 
 ### Phones, tablets and desktop
@@ -312,10 +304,10 @@ data/routes.json               route master records + verification status
 data/route_variants.json       direction + schedule + geometry + ordered stops
 data/route_schedules.json      time windows, days, effective dates
 data/route_geometries.json     GeoJSON LineStrings (lng, lat), sample paths on OSM roads
-data/landmarks.json            115 sample landmarks: names, positions snapped to OSM roads
+data/landmarks.json            stop/landmark positions snapped to OSM roads
 data/boarding_points.json      boarding locations per route + direction
 data/dropoff_points.json       drop-off locations
-data/loading_points.json       TOMECO-pinned loading/unloading curbside spots
+data/loading_points.json       former loading-point records, retained but no longer read
 data/transfer_points.json      transfer locations + routes that serve them
 data/fares.json                fare references per vehicle type
 data/road_restrictions.json    prohibited variants with day/time/date windows
@@ -343,11 +335,10 @@ php artisan test
   and hides draft variants
 - direct journey: two markers, no transfer, one fare, including the reverse Robinsons →
   City Hall direction (one ride, not two)
-- a pinned spot beside the road resolves to its nearest loading point and gets a walking
-  instruction before the ride; a pinned destination resolves to its nearest unloading point
-  after the origin and adds a walking instruction after the drop-off; pinning both ends
-  picks the board/alight pair with the shortest total walk; a pin more than ~500 m from
-  every loading/unloading point and stop returns a message
+- a pinned spot beside the road resolves to a boardable position on the route and gets a
+  walking instruction before the ride; a pinned destination adds a walking instruction after
+  the drop-off; pinning both ends picks the board/alight pair with the shortest total walk; a
+  pin farther than the configured walk limit from every active path returns a message
 - rush-hour searches include a weekday peak notice, and an active verified one-way rule
   adds a road-change notice to the plan; both are sample advisories
 - two-vehicle journey: three markers, two legs, transfer served by both routes, summed fare
@@ -367,8 +358,7 @@ php artisan test
 - a missing direction can be created, duplicate directions and foreign schedules are rejected
 - editors cannot create or save a published variant; publishers can
 - a variant without a drawn path is never offered
-- boarding points can be placed with map coordinates, validated against the direction's stops,
-  deduplicated, removed, and are reflected in the commuter planner payload
+- the Points page and its sidebar entry are gone; landmarks remain the place register
 - stop order is saved exactly as submitted, duplicates collapse, clearing stops persists,
   unknown landmarks are rejected, and reversing the order changes which trips the planner allows
 - a direction can be duplicated from an existing path (geometry copied into a new independent
@@ -376,11 +366,6 @@ php artisan test
   from another route cannot be duplicated, and editors cannot duplicate as published
 - the editor shows every landmark on the map and creates the reverse direction in one
   action with reversed path and stop order
-- boarding, drop-off and transfer points can be added and removed, and unknown landmarks or
-  point types are rejected
-- loading and unloading points can be pinned with map coordinates, validated against the
-  associated landmark and the city area, listed with the busiest barangays, and removed,
-  and the commuter planner is guided to the nearest recorded loading/unloading point
 - landmarks can be created, edited and deleted; duplicate names and coordinates outside the
   city area are rejected, and a landmark still referenced by routes, stop orders, points or
   reroutes cannot be deleted
@@ -467,13 +452,11 @@ finds the place, not the curb-side waiting spot, so TOMECO must still field-chec
 - Sample route geometry follows OSM roads after the offline OSRM rebuild, but it is not
   field-verified TOMECO geometry and must be reviewed in the map editor before
   publication. One-way roads can make the return path differ from the outbound path.
-- A pinned spot shows a **straight-line estimate** of the walk to the nearest loading or
-  unloading point, not a turn-by-turn walking path. This applies at both ends: a pinned
-  destination adds a walk from the drop-off point. The dashed line on the map is that
-  estimate, not a footpath; the markers and text instructions are the guidance, and a pin
-  more than ~500 m from every recorded point and stop is rejected. Loading/unloading pins
-  are only as accurate as TOMECO's field placement, and rush-hour windows are sample
-  estimates, not live crowding data.
+- A pinned spot shows a **straight-line estimate** of the walk to the chosen boarding or
+  drop-off position, not a turn-by-turn walking path. The dashed line on the map is that
+  estimate, not a footpath; the markers and text instructions are the guidance. A pin
+  farther than the configured walk limit from every active route is rejected. Rush-hour
+  windows are sample estimates, not live crowding data.
 - Landmark coordinates are sample points snapped to the nearest OSM road for map alignment;
   the exact curb-side waiting position still needs field verification.
 - LTFRB approval is recorded as a flag/reference only. The system does not perform or imply
@@ -484,8 +467,8 @@ finds the place, not the curb-side waiting spot, so TOMECO must still field-chec
 
 ## 9. Next steps before real use
 
-1. Obtain verified routes, stops, loading/unloading points, transfer points, schedules,
-   observed rush-hour windows and LTFRB fare matrices.
+1. Obtain verified routes, stops, transfer points, schedules, observed rush-hour windows
+   and LTFRB fare matrices.
 2. Replace sample `data/*.json` records (or migrate to MySQL behind the same provider API).
 3. Draw and field-check outbound and return geometry per variant in the map editor.
 4. Configure OSRM, if snapping is wanted, and test it against the local road network.

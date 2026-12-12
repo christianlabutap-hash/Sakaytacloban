@@ -13,37 +13,48 @@
 @section('body_class', 'landing')
 
 @push('styles')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="{{ asset('css/landing.css') }}">
 @endpush
 
 @push('scripts')
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="{{ asset('js/map-theme.js') }}"></script>
+<script src="{{ asset('js/location.js') }}"></script>
+<script src="{{ asset('js/geocode.js') }}"></script>
+<script src="{{ asset('js/map.js') }}"></script>
 <script src="{{ asset('js/landing-search.js') }}"></script>
 @endpush
 
 @section('content')
+<header class="site-header" id="top">
+    <div class="site-header__inner">
+        <a class="brand" href="{{ route('landing') }}">
+            <span class="brand-mark" aria-hidden="true">S</span>
+            <span class="brand-text">
+                <strong>SakayTacloban</strong>
+                <small>Commute with Clarity.</small>
+            </span>
+        </a>
+
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="#how-it-works">How it works</a>
+            <a href="{{ route('routes.index') }}">Routes</a>
+            <a href="#fares">Fares</a>
+            <a href="#contact">Contact</a>
+            <a class="btn btn-accent btn-small" href="{{ route('planner') }}">Plan a journey</a>
+        </nav>
+    </div>
+</header>
+
 <section class="hero {{ $heroAvailable ? 'hero--photo' : 'hero--fallback' }}"
     @if ($heroAvailable) style="background-image: url('{{ asset($heroPath) }}');" @endif>
     <div class="hero__overlay" aria-hidden="true"></div>
 
-    {{-- Decorative route-line graphics (not real routes). --}}
-    <svg class="hero__routes" viewBox="0 0 1200 720" preserveAspectRatio="none" aria-hidden="true">
-        <path class="route-line route-line--teal" d="M-40 520 C 180 420, 320 620, 520 500 S 820 360, 980 470 S 1180 520, 1240 430" />
-        <path class="route-line route-line--amber" d="M-20 300 C 200 220, 360 360, 560 260 S 840 180, 1040 290 S 1220 340, 1280 250" />
-        <path class="route-line route-line--blue" d="M-60 620 C 160 560, 340 700, 560 610 S 860 500, 1080 600 S 1240 640, 1300 560" />
-        <circle class="route-dot route-dot--amber" cx="520" cy="500" r="9" />
-        <circle class="route-dot route-dot--teal" cx="980" cy="470" r="9" />
-        <circle class="route-dot route-dot--blue" cx="560" cy="610" r="9" />
-    </svg>
-
     <div class="hero__content">
         <div class="hero__intro">
-            <div class="hero__brand">
-                <span class="brand-mark" aria-hidden="true">S</span>
-                <span class="brand-text">
-                    <strong>SakayTacloban</strong>
-                    <small>Local mobility experience</small>
-                </span>
-            </div>
             <p class="eyebrow">Tacloban City commuter guide</p>
             <h1>Every Journey Through Tacloban, Made Clear.</h1>
             <p class="hero__lead">
@@ -63,34 +74,43 @@
               data-planner="{{ route('planner') }}" novalidate>
             <div class="home-search__head">
                 <h2>Where do you want to go?</h2>
-                <p>Plan a one-ride or transfer journey in seconds.</p>
+                <p>Tap your start and destination on the map.</p>
             </div>
 
-            <div class="home-search__fields">
-                <div class="home-search__field">
-                    <label for="home-origin">Starting point</label>
-                    <div class="home-search__input">
-                        <span class="home-search__dot home-search__dot--from" aria-hidden="true"></span>
-                        <input id="home-origin" name="origin" type="search" list="home-landmarks"
-                               placeholder="Landmark, terminal or barangay" autocomplete="off" required>
-                    </div>
-                </div>
-
-                <button class="home-search__swap" type="button" id="home-swap"
-                        title="Swap starting point and destination" aria-label="Swap starting point and destination">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path d="M7 4v14m0 0-3-3m3 3 3-3M17 20V6m0 0-3 3m3-3 3 3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+            <div class="home-pins" role="group" aria-label="Journey endpoints">
+                <button type="button" class="home-pin-row home-pin-row--origin" id="home-origin-card" aria-pressed="false">
+                    <span class="home-pin-row__dot" aria-hidden="true">A</span>
+                    <span class="home-pin-row__body">
+                        <span class="home-pin-row__label">Starting point</span>
+                        <span class="home-pin-row__value" id="home-origin-value">Not set yet</span>
+                        <span class="home-pin-row__detail" id="home-origin-detail"></span>
+                    </span>
+                    <span class="home-pin-row__hint" aria-hidden="true">Tap to change</span>
                 </button>
 
-                <div class="home-search__field">
-                    <label for="home-destination">Destination</label>
-                    <div class="home-search__input">
-                        <span class="home-search__dot home-search__dot--to" aria-hidden="true"></span>
-                        <input id="home-destination" name="destination" type="search" list="home-landmarks"
-                               placeholder="Where are you going?" autocomplete="off" required>
-                    </div>
-                </div>
+                <button type="button" class="home-pin-row home-pin-row--destination" id="home-destination-card" aria-pressed="false">
+                    <span class="home-pin-row__dot" aria-hidden="true">B</span>
+                    <span class="home-pin-row__body">
+                        <span class="home-pin-row__label">Destination</span>
+                        <span class="home-pin-row__value" id="home-destination-value">Tap the map</span>
+                        <span class="home-pin-row__detail" id="home-destination-detail"></span>
+                    </span>
+                    <span class="home-pin-row__hint" aria-hidden="true">Tap to change</span>
+                </button>
+            </div>
+
+            <div class="home-map-wrap">
+                <div id="home-map" class="home-map" aria-label="Map for choosing your starting point and destination"></div>
+                <p class="home-map__hint" id="home-map-hint">Tap the map to set your starting point.</p>
+            </div>
+
+            <div class="home-search__tools">
+                <button type="button" class="home-tool" id="home-swap">
+                    Swap ends
+                </button>
+                <button type="button" class="home-tool" id="home-reset">
+                    Start over
+                </button>
             </div>
 
             <div class="home-search__actions">
@@ -116,7 +136,7 @@
                 <div class="home-search__popular">
                     <span>Popular:</span>
                     @foreach ($popularLandmarks as $landmark)
-                        <button type="button" data-destination="{{ $landmark['name'] }}">{{ $landmark['name'] }}</button>
+                        <button type="button" data-destination-id="{{ $landmark['id'] }}">{{ $landmark['name'] }}</button>
                     @endforeach
                 </div>
             @endif
@@ -131,17 +151,12 @@
     @endunless
 </section>
 
-<datalist id="home-landmarks">
-    @foreach ($landmarks as $landmark)
-        <option value="{{ $landmark['name'] }}"></option>
-    @endforeach
-</datalist>
-
 <script type="application/json" id="home-search-data">
     {!! json_encode(collect($landmarks)->map(fn (array $landmark) => [
         'id' => $landmark['id'] ?? null,
         'name' => $landmark['name'] ?? null,
-        'aliases' => $landmark['aliases'] ?? [],
+        'lat' => $landmark['lat'] ?? null,
+        'lng' => $landmark['lng'] ?? null,
     ])->values(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
 </script>
 
@@ -205,19 +220,19 @@
             <p class="eyebrow">How it works</p>
             <h2>Four steps from here to there</h2>
         </div>
-        <ol class="steps steps--zigzag">
+        <ol class="steps">
             <li>
                 <span class="step-number">1</span>
                 <div>
                     <h3>Set your starting point</h3>
-                    <p>Type a landmark or choose to use your current location. The browser asks for GPS permission only after you press that button.</p>
+                    <p>Tap the map where you are, or use your current location. The browser asks for GPS permission only after you press that button.</p>
                 </div>
             </li>
             <li>
                 <span class="step-number">2</span>
                 <div>
                     <h3>Choose your destination</h3>
-                    <p>Search for a landmark, terminal or barangay stop served by the published routes.</p>
+                    <p>Tap anywhere on the map — a saved landmark, terminal or an ordinary street corner all work.</p>
                 </div>
             </li>
             <li>

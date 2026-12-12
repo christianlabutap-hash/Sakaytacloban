@@ -2,7 +2,7 @@
  * TOMECO administrative interface.
  *
  * Styles the sticky header, sidebar layout, panels, forms, login card, the
- * route map editor (toolbar, canvas, stop ordering), loading-point pinning,
+ * route map editor (toolbar, canvas, stop ordering),
  * and turns wide tables into stacked cards on phones.
  */
 
@@ -308,11 +308,18 @@ details.collapsible[open] summary { margin-bottom: 0.8rem; }
 .login-card .btn { margin-top: 0.4rem; }
 
 .login-back {
-    display: block;
-    margin-top: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    margin-top: 1.15rem;
     font-size: 0.8rem;
-    text-align: center;
     color: var(--muted);
+    text-decoration: none;
+}
+
+.login-back:hover {
+    color: var(--teal-text);
 }
 
 /* Map editor -------------------------------------------------------------- */
@@ -821,26 +828,6 @@ details.collapsible[open] summary { margin-bottom: 0.8rem; }
     }
 }
 
-/* Loading and unloading point pinning -------------------------------------- */
-.loading-point-map {
-    height: 360px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    margin: 0.7rem 0;
-    background: var(--map-canvas);
-    z-index: 0;
-}
-
-.loading-point-map .leaflet-container {
-    font: inherit;
-}
-
-@media (max-width: 700px) {
-    .loading-point-map {
-        height: 280px;
-    }
-}
-
 /* =========================================================================
    TOMECO workspace shell — Midnight Navy sidebar
    ========================================================================= */
@@ -1041,8 +1028,15 @@ details.collapsible[open] summary { margin-bottom: 0.8rem; }
 }
 
 .admin-theme-toggle__icon {
-    font-size: 0.95rem;
+    display: grid;
+    place-items: center;
     line-height: 1;
+}
+
+.admin-theme-toggle__icon svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.7;
 }
 
 .admin-theme-toggle:focus-visible {
@@ -1147,26 +1141,23 @@ details.collapsible summary {
 }
 
 .login-shell {
-    background:
-        radial-gradient(46rem 26rem at 82% 8%, rgba(38, 157, 214, 0.2), transparent 62%),
-        radial-gradient(40rem 30rem at 10% 96%, rgba(38, 157, 214, 0.28), transparent 64%),
-        var(--midnight);
+    background: var(--harbor-950);
 }
 
 .login-card {
     position: relative;
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: var(--radius);
     padding: 1.9rem;
-    box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 30px 70px -28px rgba(10, 20, 52, 0.6);
 }
 
 .login-card::before {
     content: "";
     position: absolute;
     inset: 0 0 auto;
-    height: 4px;
-    background: linear-gradient(90deg, var(--coral) 0%, var(--amber) 52%, var(--electric) 100%);
+    height: 3px;
+    background: var(--brand-blue);
 }
 
 .login-card .brand {
@@ -1334,4 +1325,329 @@ html[data-theme="dark"] .leaflet-control-attribution a {
 
 html[data-theme="dark"] .stop-number {
     border-color: rgba(0, 0, 0, 0.5);
+}
+
+/* Landmarks: click-to-place map and dialog --------------------------------- */
+.landmark-map {
+    height: 420px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    margin: 0.7rem 0 0.4rem;
+    background: var(--map-canvas);
+    z-index: 0;
+}
+
+.landmark-map .leaflet-container {
+    font: inherit;
+}
+
+.landmark-map__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.1rem;
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.landmark-legend {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.35rem;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
+.landmark-legend--saved {
+    background: #2f9c7c;
+    border: 2px solid #155447;
+}
+
+.landmark-legend--draft {
+    background: #e8874b;
+    border: 2px solid #7a3d0c;
+}
+
+/* The draggable pin that represents the unsaved position. */
+.landmark-pin {
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #e8874b;
+    border: 3px solid #ffffff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    cursor: grab;
+}
+
+.landmark-pin:active {
+    cursor: grabbing;
+}
+
+.landmark-dialog {
+    width: min(560px, calc(100vw - 1.6rem));
+    max-height: calc(100vh - 3rem);
+    padding: 1.2rem 1.3rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--body, var(--ink));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.landmark-dialog::backdrop {
+    background: rgba(8, 25, 29, 0.55);
+}
+
+.landmark-dialog__head h2 {
+    margin: 0 0 0.2rem;
+    font-size: 1.1rem;
+}
+
+.landmark-dialog__head .field-help {
+    margin: 0 0 0.9rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.landmark-dialog__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+
+.landmark-dialog #landmark-delete-form {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--line);
+}
+
+@media (max-width: 700px) {
+    .landmark-map {
+        height: 300px;
+    }
+}
+
+/* Route management ------------------------------------------------------- */
+.record-meta {
+    font-size: 0.74rem;
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.route-filter-form {
+    margin-bottom: 0.9rem;
+}
+
+.route-management-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.95fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.route-management-list {
+    min-width: 0;
+}
+
+.route-management-map {
+    position: sticky;
+    top: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    padding: 0.8rem;
+}
+
+.route-preview-canvas {
+    position: relative;
+    height: 380px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--map-canvas);
+}
+
+#route-preview-map,
+#builder-map,
+#reroute-map {
+    position: absolute;
+    inset: 0;
+    background: var(--map-canvas);
+}
+
+/* Map builders shared by create, edit and reroute ------------------------ */
+.route-builder-layout,
+.reroute-layout {
+    grid-template-columns: 350px 1fr;
+}
+
+.route-builder-map,
+.reroute-map {
+    min-height: 72vh;
+}
+
+.builder-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0.2rem 0 0.6rem;
+}
+
+.route-preview-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-top: 0.7rem;
+}
+
+.route-preview-summary > div {
+    background: var(--surface-sunken);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.55rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.route-preview-summary span {
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+}
+
+.route-preview-summary strong {
+    font-size: 0.92rem;
+    color: var(--heading);
+}
+
+.route-preview-summary .is-ok { color: var(--success); }
+.route-preview-summary .is-warning { color: #b45309; }
+
+/* Legends --------------------------------------------------------------- */
+.map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.9rem;
+    align-items: center;
+    margin-top: 0.6rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+
+.map-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.map-legend--floating {
+    position: absolute;
+    left: 0.6rem;
+    bottom: 0.6rem;
+    z-index: 500;
+    margin: 0;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    box-shadow: var(--shadow-sm);
+    max-width: calc(100% - 1.2rem);
+}
+
+.legend-line {
+    display: inline-block;
+    width: 26px;
+    height: 4px;
+    border-radius: 3px;
+    background: #269DD6;
+}
+
+.legend-line--jeepney { background: #269dd6; }
+.legend-line--multicab { background: #a35b16; }
+.legend-line--selected { background: #c2410c; }
+.legend-line--new { background: #c2410c; }
+.legend-line--original { background: #1d4ed8; }
+.legend-line--proposed { background: #ea580c; }
+.legend-line--active { background: #15803d; }
+
+.legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #f5b942;
+    border: 2px solid #7a5a0c;
+}
+
+.legend-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    font-style: normal;
+    color: #b45309;
+}
+
+.legend-arrow::before {
+    content: "➤";
+    font-size: 0.8rem;
+    line-height: 1;
+}
+
+.route-arrow {
+    display: block;
+    font-size: 14px;
+    line-height: 18px;
+    text-align: center;
+    color: #b45309;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    transform-origin: 50% 50%;
+    pointer-events: none;
+}
+
+@media (max-width: 1150px) {
+    .route-management-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .route-management-map {
+        position: static;
+        order: -1;
+    }
+
+    .route-preview-canvas {
+        height: 320px;
+    }
+}
+
+@media (max-width: 900px) {
+    .route-builder-layout,
+    .reroute-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .route-builder-map,
+    .reroute-map {
+        min-height: 55vh;
+        order: -1;
+    }
+}
+
+@media (max-width: 560px) {
+    .route-preview-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .map-legend--floating {
+        left: 0.4rem;
+        bottom: 0.4rem;
+        font-size: 0.66rem;
+    }
 }

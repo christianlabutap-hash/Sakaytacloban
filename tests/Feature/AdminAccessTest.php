@@ -43,13 +43,18 @@ class AdminAccessTest extends TestCase
 
         $this->get('/admin')->assertOk()->assertSee('Dashboard overview');
         $this->get('/admin/routes')->assertOk();
-        $this->get('/admin/stops')->assertOk();
+        $this->get('/admin/landmarks')->assertOk();
         $this->get('/admin/schedules')->assertOk();
         $this->get('/admin/restrictions')->assertOk();
         $this->get('/admin/reroutes')->assertOk();
         $this->get('/admin/history')->assertOk();
         $this->get('/admin/data')->assertOk();
         $this->get('/admin/routes/route-j01/editor')->assertOk();
+
+        // Points management was replaced by Landmarks, so neither the page nor
+        // its sidebar entry may survive.
+        $this->get('/admin/stops')->assertNotFound();
+        $this->get('/admin')->assertDontSee('>Points</a>', false);
     }
 
     public function test_editor_role_cannot_publish_a_route(): void

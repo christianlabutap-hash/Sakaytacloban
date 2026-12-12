@@ -32,11 +32,10 @@
     var stopOrderEmpty = document.getElementById('stop-order-empty');
     var stopOrder = (config.initialStops || []).slice();
     var allLandmarks = config.allLandmarks || [];
-    var stopLandmarks = config.stopLandmarks || [];
     var landmarkNames = {};
     var landmarkById = {};
 
-    allLandmarks.concat(stopLandmarks).forEach(function (landmark) {
+    allLandmarks.forEach(function (landmark) {
         landmarkNames[landmark.id] = landmark.name;
         landmarkById[landmark.id] = landmark;
     });
@@ -91,6 +90,9 @@
         opacity: 0.9
     }).addTo(map);
 
+    // Direction chevrons make the travel order of a loop visible at a glance.
+    var directionLayer = L.layerGroup().addTo(map);
+
     /** Convert stored GeoJSON [lng, lat] pairs to Leaflet [lat, lng]. */
     function toLatLngs(pairs) {
         return pairs.map(function (pair) {
@@ -103,6 +105,54 @@
         return latlngs.map(function (latlng) {
             return [Number(latlng.lng.toFixed(6)), Number(latlng.lat.toFixed(6))];
         });
+    }
+
+    /** Great-circle distance between two [lng, lat] pairs, in metres. */
+    function metresBetween(a, b) {
+        var radius = 6371000;
+        var toRad = Math.PI / 180;
+        var dLat = (b[1] - a[1]) * toRad;
+        var dLng = (b[0] - a[0]) * toRad;
+        var value = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(a[1] * toRad) * Math.cos(b[1] * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+
+        return 2 * radius * Math.asin(Math.min(1, Math.sqrt(value)));
+    }
+
+    /** Screen bearing between two stored points, used to rotate chevrons. */
+    function bearing(a, b) {
+        var toRad = Math.PI / 180;
+        var y = Math.sin((b[0] - a[0]) * toRad) * Math.cos(b[1] * toRad);
+        var x = Math.cos(a[1] * toRad) * Math.sin(b[1] * toRad)
+            - Math.sin(a[1] * toRad) * Math.cos(b[1] * toRad) * Math.cos((b[0] - a[0]) * toRad);
+
+        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
+    /** Rebuild a few direction chevrons along the current path. */
+    function renderDirectionArrows() {
+        directionLayer.clearLayers();
+
+        if (coordinates.length < 2) {
+            return;
+        }
+
+        var step = Math.max(1, Math.floor((coordinates.length - 1) / 3));
+
+        for (var i = step; i < coordinates.length; i += step) {
+            var angle = bearing(coordinates[i - 1], coordinates[i]);
+
+            L.marker([coordinates[i][1], coordinates[i][0]], {
+                interactive: false,
+                icon: L.divIcon({
+                    className: '',
+                    html: '<span class="route-arrow" style="transform: rotate(' + angle + 'deg)">➤</span>',
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9]
+                }),
+                zIndexOffset: 300
+            }).addTo(directionLayer);
+        }
     }
 
     /** Update the editor's status line (state controls its styling). */
@@ -126,6 +176,8 @@
         } else {
             polyline.remove();
         }
+
+        renderDirectionArrows();
 
         if (coordinates.length >= 2) {
             var bounds = polyline.getBounds();
@@ -167,8 +219,8 @@
 
     /** Add a landmark to the stop order, or remove it when already present. */
     function toggleStop(stopId) {
-        if (drawing || pointMode) {
-            setStatus('Finish drawing or placing points before changing the stop order.', 'error');
+        if (drawing) {
+            setStatus('Finish drawing before changing the stop order.', 'error');
             return;
         }
 
@@ -190,9 +242,7 @@
         stopMarkerLayer.clearLayers();
 
         stopOrder.forEach(function (stopId, index) {
-            var landmark = landmarkById[stopId] || stopLandmarks.find(function (item) {
-                return item.id === stopId;
-            });
+            var landmark = landmarkById[stopId];
 
             if (!landmark || typeof landmark.lat !== 'number' || typeof landmark.lng !== 'number') {
                 return;
@@ -394,167 +444,6 @@
         });
     }
 
-    // Boarding and drop-off points -----------------------------------------
-    var pointMode = null;
-    var pointMarker = null;
-    var pointForm = document.getElementById('point-form');
-    var pointTypeInput = document.getElementById('point-type');
-    var pointLatInput = document.getElementById('point-lat');
-    var pointLngInput = document.getElementById('point-lng');
-    var pointLandmarkSelect = document.getElementById('point-landmark');
-    var pointNameInput = document.getElementById('point-name');
-    var pointCoordinates = document.getElementById('point-coordinates');
-    var stopLandmarks = config.stopLandmarks || [];
-    var landmarkById = {};
-
-    stopLandmarks.forEach(function (landmark) {
-        landmarkById[landmark.id] = landmark;
-    });
-
-    /** Approximate metres between two coordinates for the point hint. */
-    function metresBetween(latA, lngA, latB, lngB) {
-        var earthRadius = 6371000;
-        var toRad = Math.PI / 180;
-        var dLat = (latB - latA) * toRad;
-        var dLng = (lngB - lngA) * toRad;
-        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(latA * toRad) * Math.cos(latB * toRad) *
-            Math.sin(dLng / 2) * Math.sin(dLng / 2);
-
-        return 2 * earthRadius * Math.asin(Math.min(1, Math.sqrt(a)));
-    }
-
-    // Show points that already exist for this direction.
-    (config.existingPoints || []).forEach(function (point) {
-        var landmark = landmarkById[point.landmark_id];
-        var lat = typeof point.lat === 'number' ? point.lat : (landmark ? landmark.lat : null);
-        var lng = typeof point.lng === 'number' ? point.lng : (landmark ? landmark.lng : null);
-
-        if (lat === null || lng === null) {
-            return;
-        }
-
-        var isBoarding = point.point_type === 'boarding';
-
-        L.circleMarker([lat, lng], {
-            radius: 7,
-            color: isBoarding ? '#8a6412' : '#14507f',
-            fillColor: isBoarding ? '#f5b942' : '#2f7fbb',
-            fillOpacity: 0.95,
-            weight: 2
-        })
-            .bindTooltip((isBoarding ? 'Boarding' : 'Drop-off') + ' · ' + (point.name || ''), { direction: 'top' })
-            .addTo(map);
-    });
-
-    /** Leave point-placement mode and restore normal map drawing. */
-    function cancelPointMode() {
-        pointMode = null;
-
-        if (pointMarker) {
-            pointMarker.remove();
-            pointMarker = null;
-        }
-
-        if (pointForm) {
-            pointForm.style.display = 'none';
-        }
-
-        map.getContainer().style.cursor = '';
-    }
-
-    /**
-     * Enter boarding/drop-off placement mode. The next map click picks the
-     * coordinates and prefills the point form; nothing is saved until the form
-     * is submitted.
-     */
-    function enterPointMode(type) {
-        if (!pointForm) {
-            setStatus('Save the stop list before placing points.', 'error');
-            return;
-        }
-
-        // Placing a point is mutually exclusive with drawing a path.
-        drawing = false;
-        finishButton.disabled = true;
-        startButton.disabled = false;
-        pointMode = type;
-        map.getContainer().style.cursor = 'crosshair';
-        setStatus('Click the map where the ' + (type === 'boarding' ? 'boarding' : 'drop-off') + ' point is, then fill in the details.');
-    }
-
-    /**
-     * Handle a click in point mode: prefill coordinates and the nearest stop
-     * landmark of this direction, then let personnel submit the point form.
-     * There is no distance cut-off here; the backend validates the landmark.
-     */
-    function handlePointClick(latlng) {
-        var lat = Number(latlng.lat.toFixed(6));
-        var lng = Number(latlng.lng.toFixed(6));
-        var nearest = null;
-        var nearestMetres = Infinity;
-
-        stopLandmarks.forEach(function (landmark) {
-            var metres = metresBetween(lat, lng, landmark.lat, landmark.lng);
-
-            if (metres < nearestMetres) {
-                nearestMetres = metres;
-                nearest = landmark;
-            }
-        });
-
-        if (!nearest) {
-            setStatus('No stop landmark is available for this direction. Add stops and save the path first.', 'error');
-            return;
-        }
-
-        if (pointMarker) {
-            pointMarker.remove();
-        }
-
-        pointMarker = L.circleMarker([lat, lng], {
-            radius: 9,
-            color: '#7a5a0c',
-            fillColor: pointMode === 'boarding' ? '#f5b942' : '#2f7fbb',
-            fillOpacity: 1,
-            weight: 3
-        }).addTo(map);
-
-        pointTypeInput.value = pointMode;
-        pointLatInput.value = lat;
-        pointLngInput.value = lng;
-
-        if (pointLandmarkSelect) {
-            pointLandmarkSelect.value = nearest.id;
-        }
-
-        pointNameInput.value = (pointMode === 'boarding' ? 'Boarding point near ' : 'Drop-off point near ') + nearest.name;
-        pointCoordinates.textContent = 'Clicked at ' + lat.toFixed(6) + ', ' + lng.toFixed(6) +
-            ' · nearest stop: ' + nearest.name + ' (' + Math.round(nearestMetres) + ' m away) — adjust the landmark if needed.';
-
-        pointForm.style.display = 'block';
-        setStatus('Fill in the point details and save.', 'ok');
-    }
-
-    var placeBoarding = document.getElementById('place-boarding');
-    var placeDropoff = document.getElementById('place-dropoff');
-    var pointCancel = document.getElementById('point-cancel');
-
-    if (placeBoarding) {
-        placeBoarding.addEventListener('click', function () { enterPointMode('boarding'); });
-    }
-
-    if (placeDropoff) {
-        placeDropoff.addEventListener('click', function () { enterPointMode('dropoff'); });
-    }
-
-    if (pointCancel) {
-        pointCancel.addEventListener('click', function () {
-            cancelPointMode();
-            setStatus('Point placement cancelled.');
-        });
-    }
-
     // Drawing ---------------------------------------------------------------
     var startButton = document.getElementById('start-drawing');
     var finishButton = document.getElementById('finish-drawing');
@@ -563,10 +452,6 @@
     function startDrawing() {
         if (drawing) {
             return;
-        }
-
-        if (pointMode) {
-            cancelPointMode();
         }
 
         drawing = true;
@@ -594,11 +479,6 @@
     }
 
     map.on('click', function (event) {
-        if (pointMode) {
-            handlePointClick(event.latlng);
-            return;
-        }
-
         if (!drawing) {
             return;
         }
@@ -667,6 +547,29 @@
         coordinates.pop();
         sync();
         setStatus('Removed the last point. ' + coordinates.length + ' points remain.');
+    });
+
+    /**
+     * Close a loop by returning to its first point. Used for loop services
+     * whose final leg follows the same road back to the starting area.
+     */
+    document.getElementById('close-loop').addEventListener('click', function () {
+        if (coordinates.length < 3) {
+            setStatus('Draw at least three points before closing the loop.', 'error');
+            return;
+        }
+
+        var first = coordinates[0];
+        var last = coordinates[coordinates.length - 1];
+
+        if (metresBetween(first, last) <= 50) {
+            setStatus('The path already returns to its starting point.', 'ok');
+            return;
+        }
+
+        coordinates.push(first.slice());
+        sync();
+        setStatus('Loop closed back to the first point. Save the draft to store it.', 'ok');
     });
 
     /** Clear the drawn path after confirmation; stored data is untouched. */

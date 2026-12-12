@@ -67,25 +67,6 @@ class AdminMapEditorController extends Controller
             }
         }
 
-        $direction = $selected['direction'] ?? null;
-
-        // A point may only be attached to a landmark this direction actually
-        // stops at, otherwise journey planning could never use it.
-        $stopLandmarks = [];
-        foreach ($selected['stops'] ?? [] as $landmarkId) {
-            $landmark = $this->data->landmarkById((string) $landmarkId);
-
-            if ($landmark !== null) {
-                $stopLandmarks[] = $landmark;
-            }
-        }
-
-        $pointsForDirection = fn (array $points) => array_values(array_filter(
-            $points,
-            fn (array $point) => ($point['route_id'] ?? null) === $route
-                && ($point['direction'] ?? null) === $direction
-        ));
-
         return view('admin.routes.editor', [
             'route' => $record,
             'variants' => $variants,
@@ -94,9 +75,6 @@ class AdminMapEditorController extends Controller
             'coordinates' => $this->geometry->coordinates($geometryId),
             'geometries' => $this->data->all('route_geometries'),
             'landmarks' => $this->data->landmarks(),
-            'stopLandmarks' => $stopLandmarks,
-            'boardingPoints' => $pointsForDirection($this->data->boardingPoints()),
-            'dropoffPoints' => $pointsForDirection($this->data->dropoffPoints()),
             'duplicateSource' => $duplicateSource,
             'routeSchedules' => $routeSchedules,
             'variantStatuses' => $this->allowedVariantStatuses($request),
@@ -223,144 +201,6 @@ class AdminMapEditorController extends Controller
             ->with('status', $reverse
                 ? 'Reverse direction created from this path. Check the reversed stop order and any one-way road detour before publishing.'
                 : 'Direction duplicated from the existing path. The copy is independent: adjust the roads and stop order, then review before publishing.');
-    }
-
-    /**
-     * Save a boarding or drop-off point placed on the map.
-     *
-     * The click supplies exact coordinates; the point still belongs to a
-     * landmark the direction serves, so the planner can use it.
-     */
-    public function storePoint(Request $request, string $route)
-    {
-        $record = $this->data->routeById($route);
-        abort_if($record === null, 404, 'Route not found.');
-
-        $validated = $request->validate([
-            'point_type' => ['required', Rule::in(['boarding', 'dropoff'])],
-            'direction' => ['required', Rule::in(['outbound', 'return'])],
-            'landmark_id' => ['required', 'string', 'max:100'],
-            'name' => ['required', 'string', 'max:150'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'lat' => ['required', 'numeric', 'between:10.5,12'],
-            'lng' => ['required', 'numeric', 'between:124,126'],
-        ]);
-
-        $variant = null;
-        foreach ($this->data->variantsForRoute($route) as $candidate) {
-            if (($candidate['direction'] ?? null) === $validated['direction']) {
-                $variant = $candidate;
-                break;
-            }
-        }
-
-        if ($variant === null) {
-            return back()->withErrors(['point_type' => 'Add a '.$validated['direction'].' direction for this route before placing points.'])->withInput();
-        }
-
-        $stops = array_map('strval', $variant['stops'] ?? []);
-
-        if (! in_array($validated['landmark_id'], $stops, true)) {
-            return back()->withErrors([
-                'landmark_id' => 'That landmark is not a stop of this direction. Add it to the stop list first, then place the point.',
-            ])->withInput();
-        }
-
-        $collection = $validated['point_type'] === 'boarding' ? 'boarding_points' : 'dropoff_points';
-        $prefix = $validated['point_type'] === 'boarding' ? 'bp' : 'dp';
-        $points = $this->data->all($collection);
-
-        foreach ($points as $point) {
-            if (($point['route_id'] ?? null) === $route
-                && ($point['direction'] ?? null) === $validated['direction']
-                && ($point['landmark_id'] ?? null) === $validated['landmark_id']) {
-                return back()->withErrors([
-                    'landmark_id' => 'This direction already has a '.$validated['point_type'].' point at that landmark. Remove it first to place a new one.',
-                ])->withInput();
-            }
-        }
-
-        $point = [
-            'id' => $prefix.'-'.strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($record['code'] ?? 'rt'))).'-'.substr($validated['direction'], 0, 3).'-'.bin2hex(random_bytes(2)),
-            'route_id' => $route,
-            'direction' => $validated['direction'],
-            'landmark_id' => $validated['landmark_id'],
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? '',
-            'lat' => round((float) $validated['lat'], 6),
-            'lng' => round((float) $validated['lng'], 6),
-            'label' => 'Entered by TOMECO personnel',
-        ];
-
-        $points[] = $point;
-
-        $this->data->replace(
-            $collection,
-            $points,
-            $request->user()?->email,
-            'stop.created',
-            'Placed '.$validated['point_type'].' point '.$point['id'].' on the map for route '.$record['code'].'.'
-        );
-
-        return redirect()
-            ->route('admin.routes.editor', ['route' => $route, 'variant' => $variant['id']])
-            ->with('status', ucfirst($validated['point_type']).' point saved at the clicked location.');
-    }
-
-    /**
-     * Remove a boarding or drop-off point from this route.
-     *
-     * The point is only deleted when it belongs to the route in the URL, so a
-     * stale link cannot remove another route's data.
-     */
-    public function destroyPoint(Request $request, string $route, string $type, string $point)
-    {
-        $record = $this->data->routeById($route);
-        abort_if($record === null, 404, 'Route not found.');
-        abort_unless(in_array($type, ['boarding', 'dropoff'], true), 404, 'Unknown point type.');
-
-        $collection = $type === 'boarding' ? 'boarding_points' : 'dropoff_points';
-        $points = $this->data->all($collection);
-        $removed = null;
-
-        $remaining = [];
-        foreach ($points as $candidate) {
-            $isTarget = ($candidate['id'] ?? null) === $point
-                && ($candidate['route_id'] ?? null) === $route;
-
-            if ($isTarget) {
-                $removed = $candidate;
-
-                continue;
-            }
-
-            $remaining[] = $candidate;
-        }
-
-        if ($removed === null) {
-            return back()->withErrors(['point' => 'That point no longer exists on this route.']);
-        }
-
-        $direction = $removed['direction'] ?? 'outbound';
-        $variant = null;
-        foreach ($this->data->variantsForRoute($route) as $candidate) {
-            if (($candidate['direction'] ?? null) === $direction) {
-                $variant = $candidate;
-                break;
-            }
-        }
-
-        $this->data->replace(
-            $collection,
-            $remaining,
-            $request->user()?->email,
-            'stop.deleted',
-            'Removed '.$type.' point '.$point.' from route '.$record['code'].'.'
-        );
-
-        return redirect()
-            ->route('admin.routes.editor', array_filter(['route' => $route, 'variant' => $variant['id'] ?? null]))
-            ->with('status', 'Point removed.');
     }
 
     /**

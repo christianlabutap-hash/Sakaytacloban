@@ -7,7 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /**
- * Create/update/delete behaviour for stops, loading points, schedules,
+ * Create/update/delete behaviour for stops, schedules,
  * restrictions, reroutes, GeoJSON import and the searchable history log.
  *
  * Assertions focus on what is persisted, which invalid inputs are rejected,
@@ -30,162 +30,9 @@ class AdminCatalogCrudTest extends TestCase
 
     public function test_catalogue_writes_require_a_signed_in_administrator(): void
     {
-        $this->post('/admin/stops', [])->assertRedirect('/admin/login');
-        $this->post('/admin/loading-points', [])->assertRedirect('/admin/login');
         $this->post('/admin/schedules', [])->assertRedirect('/admin/login');
         $this->post('/admin/restrictions', [])->assertRedirect('/admin/login');
         $this->post('/admin/reroutes', [])->assertRedirect('/admin/login');
-    }
-
-    public function test_a_boarding_point_can_be_added_and_removed(): void
-    {
-        $this->signIn();
-
-        $this->post('/admin/stops', [
-            'type' => 'boarding',
-            'route_id' => 'route-j01',
-            'direction' => 'outbound',
-            'landmark_id' => 'city-hall',
-            'name' => 'TEST – City Hall loading bay',
-            'description' => 'Automated test point.',
-        ])->assertRedirect(route('admin.stops.index'))->assertSessionHas('status');
-
-        $created = collect($this->data()->boardingPoints())
-            ->firstWhere('name', 'TEST – City Hall loading bay');
-
-        $this->assertNotNull($created);
-        $this->assertSame('city-hall', $created['landmark_id']);
-        $this->assertSame('route-j01', $created['route_id']);
-        $this->assertSame('outbound', $created['direction']);
-
-        $this->delete('/admin/stops/boarding/'.$created['id'])
-            ->assertRedirect(route('admin.stops.index'));
-
-        $this->assertNull(collect($this->data()->boardingPoints())->firstWhere('id', $created['id']));
-
-        $actions = array_column($this->data()->logEntries(), 'action');
-        $this->assertContains('stop.created', $actions);
-        $this->assertContains('stop.deleted', $actions);
-    }
-
-    public function test_a_stop_needs_a_known_landmark_and_a_valid_type(): void
-    {
-        $this->signIn();
-
-        $this->from('/admin/stops')->post('/admin/stops', [
-            'type' => 'boarding',
-            'route_id' => 'route-j01',
-            'direction' => 'outbound',
-            'landmark_id' => 'not-a-landmark',
-            'name' => 'Invalid point',
-        ])->assertSessionHasErrors('landmark_id');
-
-        $this->from('/admin/stops')->post('/admin/stops', [
-            'type' => 'teleporter',
-            'landmark_id' => 'city-hall',
-            'name' => 'Invalid type',
-        ])->assertSessionHasErrors('type');
-
-        $this->assertCount(8, $this->data()->boardingPoints());
-    }
-
-    public function test_a_transfer_point_records_the_routes_that_serve_it(): void
-    {
-        $this->signIn();
-
-        $this->post('/admin/stops', [
-            'type' => 'transfer',
-            'landmark_id' => 'city-hall',
-            'name' => 'TEST – City Hall transfer',
-            'served_by_route_ids' => ['route-j01', 'route-j02'],
-        ])->assertRedirect(route('admin.stops.index'));
-
-        $created = collect($this->data()->transferPoints())
-            ->firstWhere('name', 'TEST – City Hall transfer');
-
-        $this->assertNotNull($created);
-        $this->assertSame(['route-j01', 'route-j02'], $created['served_by_route_ids']);
-
-        $this->delete('/admin/stops/transfer/'.$created['id'])->assertRedirect(route('admin.stops.index'));
-        $this->assertNull(collect($this->data()->transferPoints())->firstWhere('id', $created['id']));
-    }
-
-    public function test_the_loading_point_page_lists_pinned_points_and_busy_barangays(): void
-    {
-        $this->signIn();
-
-        $this->get('/admin/loading-points')
-            ->assertOk()
-            ->assertSee('Pin a loading or unloading point')
-            ->assertSee('Where loading is busiest')
-            ->assertSee('SAMPLE loading bay – City Hall frontage')
-            ->assertSee('city-hall');
-    }
-
-    public function test_a_loading_point_can_be_pinned_and_removed(): void
-    {
-        $this->signIn();
-
-        $this->post('/admin/loading-points', [
-            'name' => 'TEST – Curbside loading bay',
-            'kind' => 'both',
-            'landmark_id' => 'city-hall',
-            'lat' => 11.24412,
-            'lng' => 125.00441,
-            'description' => 'Automated test point.',
-        ])->assertRedirect(route('admin.loading-points.index'))->assertSessionHas('status');
-
-        $created = collect($this->data()->loadingPoints())
-            ->firstWhere('name', 'TEST – Curbside loading bay');
-
-        $this->assertNotNull($created);
-        $this->assertSame('both', $created['kind']);
-        $this->assertSame('city-hall', $created['landmark_id']);
-        $this->assertSame('Downtown', $created['barangay']);
-        $this->assertSame('admin@tomeco.local', $created['verified_by']);
-        $this->assertSame(11.24412, $created['lat']);
-
-        $this->delete('/admin/loading-points/'.$created['id'])
-            ->assertRedirect(route('admin.loading-points.index'));
-
-        $this->assertNull(collect($this->data()->loadingPoints())->firstWhere('id', $created['id']));
-
-        $actions = array_column($this->data()->logEntries(), 'action');
-        $this->assertContains('loading_point.created', $actions);
-        $this->assertContains('loading_point.deleted', $actions);
-    }
-
-    public function test_a_loading_point_needs_a_known_landmark_and_a_valid_type(): void
-    {
-        $this->signIn();
-
-        $before = count($this->data()->loadingPoints());
-
-        $this->from('/admin/loading-points')->post('/admin/loading-points', [
-            'name' => 'TEST – Unknown landmark',
-            'kind' => 'loading',
-            'landmark_id' => 'not-a-landmark',
-            'lat' => 11.24412,
-            'lng' => 125.00441,
-        ])->assertSessionHasErrors('landmark_id');
-
-        $this->from('/admin/loading-points')->post('/admin/loading-points', [
-            'name' => 'TEST – Unknown type',
-            'kind' => 'teleporter',
-            'landmark_id' => 'city-hall',
-            'lat' => 11.24412,
-            'lng' => 125.00441,
-        ])->assertSessionHasErrors('kind');
-
-        $this->from('/admin/loading-points')->post('/admin/loading-points', [
-            'name' => 'TEST – Off the map',
-            'kind' => 'both',
-            'landmark_id' => 'city-hall',
-            'lat' => 12.5,
-            'lng' => 125.00441,
-        ])->assertSessionHasErrors('lat');
-
-        $this->assertCount($before, $this->data()->loadingPoints());
     }
 
     public function test_a_schedule_can_be_created_edited_and_deleted(): void
@@ -350,6 +197,36 @@ class AdminCatalogCrudTest extends TestCase
         $this->assertNull(collect($this->data()->reroutes())->firstWhere('id', $created['id']));
     }
 
+    public function test_a_reroute_can_be_drawn_for_an_existing_route(): void
+    {
+        $this->signIn();
+
+        $this->post('/admin/reroutes', [
+            'reason' => 'TEST – Drawn detour',
+            'route_id' => 'route-j02',
+            'direction' => 'outbound',
+            'start_at' => '2027-01-10 06:00',
+            'end_at' => '2027-01-12 20:00',
+            'coordinates' => json_encode([
+                [125.0040, 11.2445],
+                [125.0045, 11.2440],
+                [125.0050, 11.2435],
+            ]),
+            'authority' => 'local_traffic_management',
+            'status' => 'draft',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.reroutes.index'));
+
+        $reroute = collect($this->data()->reroutes())->firstWhere('reason', 'TEST – Drawn detour');
+
+        $this->assertNotNull($reroute);
+        $this->assertSame(['route-j02'], $reroute['route_ids']);
+        $this->assertStringStartsWith('geom-reroute-', $reroute['geometry_id']);
+
+        $geometry = $this->data()->geometryById($reroute['geometry_id']);
+        $this->assertTrue($geometry['reroute']);
+        $this->assertCount(3, $geometry['coordinates']);
+    }
+
     public function test_a_reroute_rejects_an_unknown_geometry_or_stop(): void
     {
         $this->signIn();
@@ -431,20 +308,19 @@ class AdminCatalogCrudTest extends TestCase
     {
         $this->signIn();
 
-        $this->post('/admin/stops', [
-            'type' => 'dropoff',
-            'route_id' => 'route-j01',
-            'direction' => 'outbound',
-            'landmark_id' => 'plaza-rizal',
-            'name' => 'TEST – Searchable drop-off',
-        ])->assertRedirect(route('admin.stops.index'));
+        $this->post('/admin/landmarks', [
+            'name' => 'TEST – Searchable landmark',
+            'barangay' => 'Downtown',
+            'lat' => 11.2420,
+            'lng' => 125.0030,
+        ])->assertRedirect(route('admin.landmarks.index'));
 
         $this->get('/admin/history?q=Searchable')
             ->assertOk()
-            ->assertSee('TEST – Searchable drop-off');
+            ->assertSee('TEST – Searchable landmark');
 
         $this->get('/admin/history?q=no-such-entry')
             ->assertOk()
-            ->assertDontSee('TEST – Searchable drop-off');
+            ->assertDontSee('TEST – Searchable landmark');
     }
 }

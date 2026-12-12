@@ -26,7 +26,7 @@ class AdminDataController extends Controller
 
         foreach ([
             'routes', 'route_variants', 'route_schedules', 'route_geometries', 'landmarks',
-            'boarding_points', 'dropoff_points', 'loading_points', 'transfer_points', 'fares',
+            'boarding_points', 'dropoff_points', 'transfer_points', 'fares',
             'road_restrictions', 'temporary_reroutes', 'activity_log',
         ] as $name) {
             $path = $this->data->filePath($name);

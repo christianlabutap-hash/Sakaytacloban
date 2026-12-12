@@ -2,15 +2,15 @@
     Commuter journey planner (GET /plan), rendered by PlannerController.
 
     Receives $landmarks, $categories, $dataLabel, $allowTimeOverride and the
-    current $currentTime/$currentTimeLabel/$timezone. The form is wired by
-    public/js/app.js: it resolves typed names to landmark ids, optionally sends
-    map pins, posts to /api/journeys, then fills the results list, detail panel
-    and Leaflet map. No result is rendered server-side.
+    current $currentTime/$currentTimeLabel/$timezone. The map is the primary
+    input: public/js/app.js drops an origin/destination pin wherever the
+    commuter taps, labels it from a nearby saved landmark or reverse geocoding,
+    then posts coordinates to /api/journeys. No result is rendered server-side.
 --}}
 @extends('layouts.app')
 
 @section('title', 'Journey planner · SakayTacloban')
-@section('description', 'Choose a starting point and destination to see jeepney and multicab journeys, transfer points and fare estimates across Tacloban City.')
+@section('description', 'Tap a starting point and destination on the map to see jeepney and multicab journeys, transfer points and fare estimates across Tacloban City.')
 @section('body_class', 'planner-page')
 
 @push('styles')
@@ -44,7 +44,11 @@
                     aria-expanded="false" aria-controls="planner-panel">
                 <span class="planner-sheet-handle__bar" aria-hidden="true"></span>
                 <span>Journey search &amp; results</span>
-                <span class="planner-sheet-handle__chevron" aria-hidden="true">⌄</span>
+                <span class="planner-sheet-handle__chevron" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
             </button>
 
             <div class="sample-banner" role="note">
@@ -52,60 +56,51 @@
             </div>
 
             <form id="journey-form" class="journey-form" novalidate>
-                <div class="journey-endpoints" role="group" aria-label="Journey endpoints">
-                    <div class="journey-endpoint journey-endpoint--origin">
-                        <span class="journey-endpoint__marker" aria-hidden="true">A</span>
-                        <div class="field">
-                            <label for="origin-input">Starting point</label>
-                    <div class="input-with-action">
-                        <input type="search" id="origin-input" name="origin_input" list="landmark-options"
-                               placeholder="Search a landmark, terminal or barangay" autocomplete="off"
-                               aria-describedby="origin-help">
-                        <button type="button" class="btn btn-outline btn-small" id="use-location">
-                            Use my location
-                        </button>
-                    </div>
-                    <input type="hidden" id="origin-id" name="origin_id">
-                    <input type="hidden" id="origin-lat" name="origin_lat">
-                    <input type="hidden" id="origin-lng" name="origin_lng">
-                    <p class="field-help" id="origin-help">
-                        GPS permission is requested only when you press “Use my location”.
-                        Or pin any spot along the road; the planner will point you to the nearest loading point
-                        where vehicles pick up passengers.
-                    </p>
-                    <button type="button" class="btn btn-ghost btn-small" id="pin-location">
-                        Pin a spot on the map
-                    </button>
-                        </div>
-                    </div>
+                <p class="journey-lead">
+                    Tap anywhere on the map to set your destination. Use the green card to move
+                    your starting point.
+                </p>
 
-                <button class="swap-endpoints" type="button" id="swap-endpoints"
-                        aria-label="Swap starting point and destination" title="Swap starting point and destination">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path d="M7 4v14m0 0-3-3m3 3 3-3M17 20V6m0 0-3 3m3-3 3 3" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    <span>Swap</span>
-                </button>
-
-                <div class="journey-endpoint journey-endpoint--destination">
-                    <span class="journey-endpoint__marker journey-endpoint__marker--dest" aria-hidden="true">B</span>
-                    <div class="field">
-                        <label for="destination-input">Destination</label>
-                    <input type="search" id="destination-input" name="destination_input" list="landmark-options"
-                           placeholder="Where are you going?" autocomplete="off" aria-describedby="destination-help">
-                    <input type="hidden" id="destination-id" name="destination_id">
-                    <input type="hidden" id="destination-lat" name="destination_lat">
-                    <input type="hidden" id="destination-lng" name="destination_lng">
-                    <p class="field-help" id="destination-help">
-                        Pick a landmark, or pin where you are going; the planner drops you at the nearest unloading point
-                        and says how far to walk.
-                    </p>
-                    <button type="button" class="btn btn-ghost btn-small" id="pin-destination">
-                        Pin my destination on the map
+                <div class="journey-ends" role="group" aria-label="Journey endpoints">
+                    <button type="button" class="end-card end-card--origin" id="origin-card" aria-pressed="false">
+                        <span class="end-card__dot" aria-hidden="true">A</span>
+                        <span class="end-card__body">
+                            <span class="end-card__label">Starting point</span>
+                            <span class="end-card__value" id="origin-value">Not set yet</span>
+                            <span class="end-card__detail" id="origin-detail"></span>
+                        </span>
+                        <span class="end-card__hint" aria-hidden="true">Tap to change</span>
                     </button>
-                    </div>
+
+                    <button type="button" class="end-card end-card--destination" id="destination-card" aria-pressed="false">
+                        <span class="end-card__dot" aria-hidden="true">B</span>
+                        <span class="end-card__body">
+                            <span class="end-card__label">Destination</span>
+                            <span class="end-card__value" id="destination-value">Tap the map to choose</span>
+                            <span class="end-card__detail" id="destination-detail"></span>
+                        </span>
+                        <span class="end-card__hint" aria-hidden="true">Tap to change</span>
+                    </button>
                 </div>
+
+                <div class="journey-ends__tools">
+                    <button type="button" class="btn btn-outline btn-small" id="use-location">
+                        Use my location
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-small" id="swap-endpoints"
+                            aria-label="Swap starting point and destination" title="Swap starting point and destination">
+                        Swap
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-small" id="reset-trip">
+                        Start over
+                    </button>
                 </div>
+
+                <p class="field-help" id="endpoint-help">
+                    Any point works, not just saved landmarks. The planner finds the jeepney or
+                    multicab routes that pass your points, including transfers when one route
+                    cannot make the whole trip.
+                </p>
 
                 <div class="field-row">
                     <div class="field">
@@ -138,7 +133,7 @@
             </form>
 
             <div id="planner-status" class="planner-status" role="status" aria-live="polite">
-                Choose a starting point and destination to plan a journey.
+                Tap the map to set your starting point, then tap again for your destination.
             </div>
 
             <div id="planner-notices" class="planner-notices" role="status" aria-live="polite"></div>
@@ -158,24 +153,49 @@
 
         <section class="planner-map-wrap" aria-label="Journey map">
             <div id="journey-map" class="planner-map"></div>
+            <p class="map-overlay map-overlay--hint">
+                Tap anywhere to set your destination. Drag the green or red pin to fine-tune it.
+            </p>
             <div class="map-overlay map-overlay--controls">
-                <button type="button" class="map-button" id="map-recenter" title="Recenter on Tacloban City">⌖</button>
-                <button type="button" class="map-button" id="map-fit" title="Fit the shown journey">⤢</button>
-                <button type="button" class="map-button" id="map-clear" title="Clear map">✕</button>
+                <button type="button" class="map-button" id="map-recenter" title="Recenter on Tacloban City"
+                        aria-label="Recenter map on Tacloban City">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <circle cx="12" cy="12" r="7"/>
+                        <circle cx="12" cy="12" r="2.5"/>
+                        <path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke-linecap="round"/>
+                    </svg>
+                </button>
+                <button type="button" class="map-button" id="map-fit" title="Fit the shown journey"
+                        aria-label="Fit the shown journey on the map">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path d="M9 4H5a1 1 0 0 0-1 1v4m11-5h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4m11 5h4a1 1 0 0 0 1-1v-4" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <button type="button" class="map-button" id="map-clear" title="Clear the map and start over"
+                        aria-label="Clear the map and start over">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/>
+                    </svg>
+                </button>
             </div>
             <details class="map-overlay map-overlay--legend" id="map-legend" open>
                 <summary>Map legend</summary>
                 <ul>
-                    <li><span class="swatch swatch--route"></span> Route line</li>
+                    <li><span class="swatch swatch--route"></span> First route</li>
+                    <li><span class="swatch swatch--route-second"></span> Next route</li>
+                    <li><span class="swatch swatch--route-third"></span> Further route</li>
+                    <li><span class="swatch swatch--alt"></span> Other options</li>
                     <li><span class="swatch swatch--walk"></span> Walking segment</li>
                     <li><span class="swatch swatch--transfer"></span> Transfer point</li>
-                    <li><span class="swatch swatch--marker">A</span> Origin</li>
+                    <li><span class="swatch swatch--marker">A</span> Starting point</li>
                     <li><span class="swatch swatch--marker swatch--marker--dest">B</span> Destination</li>
-                    <li><span class="swatch swatch--loading"></span> Loading / unloading point</li>
+                    <li><span class="swatch swatch--landmark"></span> Saved landmark</li>
+                    <li><span class="swatch swatch--signage">J01</span> Route signage</li>
                 </ul>
                 <fieldset class="legend-toggles">
                     <legend>Show layers</legend>
                     <label><input type="checkbox" data-layer="routes" checked> Routes</label>
+                    <label><input type="checkbox" data-layer="landmarks" checked> Landmarks</label>
                     <label><input type="checkbox" data-layer="stops" checked> Stops</label>
                     <label><input type="checkbox" data-layer="walking" checked> Walking</label>
                 </fieldset>
@@ -183,11 +203,10 @@
         </section>
     </main>
 
-    <datalist id="landmark-options"></datalist>
-
     <script type="application/json" id="planner-config">
         {!! json_encode([
             'landmarks' => $landmarks,
+            'network' => $network,
             'dataLabel' => $dataLabel,
             'allowTimeOverride' => $allowTimeOverride,
             'currentTime' => $currentTime,
@@ -205,10 +224,10 @@
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="{{ asset('js/map-theme.js') }}"></script>
     <script src="{{ asset('js/location.js') }}"></script>
+    <script src="{{ asset('js/geocode.js') }}"></script>
     <script src="{{ asset('js/map.js') }}"></script>
     <script src="{{ asset('js/fare-display.js') }}"></script>
     <script src="{{ asset('js/journey-instructions.js') }}"></script>
-    <script src="{{ asset('js/destination-search.js') }}"></script>
     <script src="{{ asset('js/route-results.js') }}"></script>
     <script src="{{ asset('js/app.js') }}"></script>
     <script>

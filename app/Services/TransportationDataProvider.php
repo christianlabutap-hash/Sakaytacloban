@@ -25,7 +25,6 @@ class TransportationDataProvider
         'landmarks' => 'landmarks',
         'boarding_points' => 'boarding_points',
         'dropoff_points' => 'dropoff_points',
-        'loading_points' => 'loading_points',
         'transfer_points' => 'transfer_points',
         'fares' => 'fares',
         'road_restrictions' => 'restrictions',
@@ -219,6 +218,136 @@ class TransportationDataProvider
         return $this->find('routes', $id);
     }
 
+    /**
+     * Next route code for a vehicle type, for display only.
+     *
+     * The authoritative code is assigned by createRoute() while the routes
+     * file is locked, so two administrators saving at the same moment can
+     * never receive the same code.
+     */
+    public function nextRouteCode(string $vehicleType): string
+    {
+        return $this->nextAvailableRouteCode($this->routes(), $vehicleType);
+    }
+
+    /**
+     * Append a route with the next sequential code for its vehicle type.
+     *
+     * Jeepneys use JEEP-001, JEEP-002…; multicabs use MULTI-001, MULTI-002…
+     * Existing codes (including legacy codes such as J01) are never changed.
+     * The route file is re-read and written while holding an exclusive lock,
+     * so simultaneous saves cannot produce duplicate codes.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array The stored route, including its generated code.
+     */
+    public function createRoute(array $attributes, ?string $actor = null, string $summary = ''): array
+    {
+        $file = $this->filePath('routes');
+        $lock = fopen($file.'.lock', 'c');
+
+        if ($lock === false) {
+            throw new RuntimeException('Unable to open the route data lock file.');
+        }
+
+        try {
+            if (! flock($lock, LOCK_EX)) {
+                throw new RuntimeException('Unable to lock the route data file.');
+            }
+
+            // Re-read from disk: another request may have added a route while
+            // this one was waiting for the lock.
+            $decoded = json_decode((string) file_get_contents($file), true);
+
+            if (! is_array($decoded)) {
+                throw new RuntimeException('The route data file is not valid JSON.');
+            }
+
+            $routes = array_values(is_array($decoded['routes'] ?? null) ? $decoded['routes'] : []);
+            $vehicleType = (string) ($attributes['vehicle_type'] ?? 'jeepney');
+            $route = array_merge($attributes, [
+                'id' => $attributes['id'] ?? 'route-'.bin2hex(random_bytes(4)),
+                'code' => $this->nextAvailableRouteCode($routes, $vehicleType),
+                'created_at' => $attributes['created_at'] ?? now()->toDateTimeString(),
+            ]);
+
+            $routes[] = $route;
+
+            $meta = is_array($decoded['_meta'] ?? null) ? $decoded['_meta'] : [];
+            $meta['updated'] = now()->toDateString();
+            $decoded['_meta'] = $meta;
+            $decoded['routes'] = array_values($routes);
+
+            $json = json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+            if ($json === false) {
+                throw new RuntimeException('Unable to encode the route data file.');
+            }
+
+            $temporary = $file.'.'.bin2hex(random_bytes(4)).'.tmp';
+
+            if (file_put_contents($temporary, $json."\n") === false) {
+                throw new RuntimeException('Unable to write the temporary route data file.');
+            }
+
+            if (json_decode((string) file_get_contents($temporary), true) === null) {
+                @unlink($temporary);
+                throw new RuntimeException('Refusing to save invalid route JSON.');
+            }
+
+            $this->backup('routes');
+            rename($temporary, $file);
+            $this->cache['routes'] = $decoded;
+
+            $this->log(
+                'route.created',
+                $actor,
+                ['route_id' => $route['id'], 'code' => $route['code']],
+                $summary !== '' ? $summary : 'Created route '.$route['code'].' ('.($route['name'] ?? '').').'
+            );
+
+            return $route;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Next free code in a route list for a vehicle type.
+     *
+     * Scans only codes matching the type's own prefix, so JEEP and MULTI
+     * sequences stay independent. Legacy codes are ignored, not reused.
+     *
+     * @param  array<int, array>  $routes
+     */
+    protected function nextAvailableRouteCode(array $routes, string $vehicleType): string
+    {
+        $prefix = $vehicleType === 'multicab' ? 'MULTI' : 'JEEP';
+        $highest = 0;
+
+        foreach ($routes as $route) {
+            $code = (string) ($route['code'] ?? '');
+
+            if (preg_match('/^'.preg_quote($prefix, '/').'-(\d+)$/i', $code, $matches)) {
+                $highest = max($highest, (int) $matches[1]);
+            }
+        }
+
+        $next = $highest + 1;
+        $taken = array_map(
+            fn (array $route) => strtoupper((string) ($route['code'] ?? '')),
+            $routes
+        );
+
+        do {
+            $code = sprintf('%s-%03d', $prefix, $next);
+            $next++;
+        } while (in_array(strtoupper($code), $taken, true));
+
+        return $code;
+    }
+
     /** One route by code, case-insensitively (used by the public /routes/{code}). */
     public function routeByCode(?string $code): ?array
     {
@@ -324,25 +453,6 @@ class TransportationDataProvider
         }
 
         return null;
-    }
-
-    /** @return array<int, array> */
-    public function loadingPoints(): array
-    {
-        return $this->all('loading_points');
-    }
-
-    /**
-     * Curbside loading and unloading spots recorded for one stop.
-     *
-     * @return array<int, array>
-     */
-    public function loadingPointsForLandmark(string $landmarkId): array
-    {
-        return array_values(array_filter(
-            $this->loadingPoints(),
-            fn (array $point) => ($point['landmark_id'] ?? null) === $landmarkId
-        ));
     }
 
     /** @return array<int, array> */

@@ -133,7 +133,9 @@ class PublicRouteController extends Controller
             $schedule = $this->data->scheduleById($variant['schedule_id'] ?? null);
             $stops = [];
 
-            foreach (array_values($variant['stops'] ?? []) as $landmarkId) {
+            // An active temporary reroute supplies temporary stops when it has
+            // them; otherwise the route's normal stop order is kept.
+            foreach ($this->schedule->effectiveStops($variant, $now) as $landmarkId) {
                 $landmark = $landmarkById[$landmarkId] ?? null;
 
                 if ($landmark === null) {
@@ -149,7 +151,10 @@ class PublicRouteController extends Controller
                 ];
             }
 
-            $geometry = $this->data->geometryById($variant['geometry_id'] ?? null);
+            // Commuters must receive the alternative path while a reroute is in
+            // effect, then automatically fall back to the stored route path.
+            $reroute = $this->schedule->activeReroute($variant, $now);
+            $geometry = $this->data->geometryById($this->schedule->effectiveGeometryId($variant, $now));
             $coordinates = is_array($geometry['coordinates'] ?? null) ? $geometry['coordinates'] : [];
             $availableNow = $this->schedule->variantIsAvailable($variant, $now);
 
@@ -171,6 +176,8 @@ class PublicRouteController extends Controller
                 'stops' => $stops,
                 'available_now' => $availableNow,
                 'has_path' => count($coordinates) >= 2,
+                'rerouted' => $reroute !== null,
+                'reroute_reason' => $reroute['reason'] ?? null,
             ];
 
             $services[] = $service;

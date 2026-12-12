@@ -19,13 +19,11 @@
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    padding: 0.8rem clamp(1rem, 3vw, 1.8rem);
-    background: var(--surface-glass);
-    backdrop-filter: blur(12px);
+    padding: 0.75rem clamp(1rem, 3vw, 1.8rem);
+    background: var(--surface);
     border-bottom: 1px solid var(--line);
     position: relative;
     z-index: 30;
-    box-shadow: 0 6px 20px -22px rgba(36, 59, 139, 0.4);
 }
 
 .brand--compact .brand-mark {
@@ -55,10 +53,9 @@
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 1.25rem;
+    padding: 1.35rem;
     overflow-y: auto;
     max-height: calc(100vh - 88px);
-    box-shadow: var(--shadow);
 }
 
 .planner-panel .sample-banner { margin-bottom: 1rem; }
@@ -87,13 +84,14 @@
 .time-override .field { margin: 0.7rem 0 0; }
 
 .planner-status {
-    font-size: 0.86rem;
+    font-size: 0.85rem;
+    line-height: 1.55;
     color: var(--muted);
     background: var(--surface-sunken);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    padding: 0.7rem 0.85rem;
-    margin-bottom: 0.9rem;
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 1rem;
 }
 
 .planner-status.is-error {
@@ -147,23 +145,21 @@
 
 .journey-card {
     border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 0.95rem 1rem;
+    border-radius: var(--radius-sm);
+    padding: 1rem;
     background: var(--surface);
     cursor: pointer;
-    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .journey-card:hover {
-    border-color: rgba(38, 157, 214, 0.55);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
+    border-color: var(--line-strong);
 }
 
 .journey-card.is-selected {
-    border-color: var(--teal-600);
-    background: linear-gradient(180deg, #F1F8F5 0%, #FFFFFF 60%);
-    box-shadow: 0 0 0 3px rgba(38, 157, 214, 0.16), var(--shadow-sm);
+    border-color: var(--brand-blue);
+    background: var(--selected-bg);
+    box-shadow: inset 3px 0 0 var(--brand-blue);
 }
 
 .journey-card__top {
@@ -215,11 +211,12 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    border-radius: 999px;
-    padding: 0.15rem 0.6rem;
-    font-size: 0.74rem;
+    border-radius: 6px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.72rem;
     font-weight: 700;
-    background: var(--green-100);
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
     color: var(--teal-text);
 }
 
@@ -245,9 +242,9 @@
 
 .leg-card {
     border: 1px solid var(--line);
-    border-left: 5px solid var(--teal-600);
-    border-radius: 14px;
-    padding: 0.85rem 0.95rem;
+    border-left: 4px solid var(--brand-blue);
+    border-radius: var(--radius-sm);
+    padding: 0.9rem 1rem;
     margin-bottom: 0.7rem;
     background: var(--surface-soft);
 }
@@ -295,14 +292,11 @@
 }
 
 .fare-panel {
-    background:
-        radial-gradient(420px 200px at 95% 0%, rgba(38, 157, 214, 0.35), transparent 65%),
-        linear-gradient(140deg, var(--navy-950) 0%, var(--navy-900) 65%, #16383F 100%);
+    background: var(--navy-950);
     color: rgba(255, 255, 255, 0.9);
-    border-radius: 14px;
-    padding: 1rem 1.1rem;
+    border-radius: var(--radius-sm);
+    padding: 1.05rem 1.15rem;
     margin: 0.9rem 0;
-    box-shadow: var(--shadow);
 }
 
 .fare-panel__total {
@@ -452,11 +446,10 @@
 .map-overlay {
     position: absolute;
     z-index: 500;
-    background: var(--surface-glass);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
-    backdrop-filter: blur(8px);
-    box-shadow: 0 12px 30px -14px rgba(36, 59, 139, 0.35);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 4px 16px -8px rgba(24, 42, 90, 0.28);
 }
 
 .map-overlay--controls {
@@ -469,17 +462,29 @@
 }
 
 .map-button {
-    width: 2.1rem;
-    height: 2.1rem;
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    padding: 0;
     border: none;
     background: transparent;
     border-radius: 7px;
-    font-size: 1rem;
     cursor: pointer;
-    color: var(--teal-text);
+    color: var(--ink);
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.map-button:hover { background: var(--green-100); }
+.map-button svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.8;
+}
+
+.map-button:hover {
+    background: var(--surface-sunken);
+    color: var(--brand-navy);
+}
 
 .map-overlay--legend {
     left: 0.8rem;
@@ -529,6 +534,8 @@
 }
 
 .swatch--route { background: var(--brand-blue); }
+.swatch--route-second { background: #E07B39; }
+.swatch--route-third { background: #7C4DBE; }
 .swatch--walk { background: var(--muted); height: 0.2rem; }
 .swatch--transfer {
     width: 0.75rem;
@@ -537,28 +544,104 @@
     background: var(--sunset-amber);
 }
 
-.swatch--loading {
-    width: 0.75rem;
-    height: 0.75rem;
-    border-radius: 3px;
-    background: var(--amber);
-    border: 2px dashed var(--accent-dark);
-}
-
 .swatch--marker {
     display: grid;
     place-items: center;
     width: 1rem;
     height: 1rem;
     border-radius: 50%;
-    background: var(--deep-harbor);
+    background: #15803d;
     color: #fff;
     font-size: 0.6rem;
     font-weight: 800;
 }
 
 .swatch--marker--dest {
-    background: var(--coral-strong);
+    background: #dc2626;
+}
+
+.swatch--landmark {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    background: #14b8a6;
+    border: 1px solid #0f766e;
+}
+
+.swatch--signage {
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 0.9rem;
+    border-radius: 3px;
+    background: #1f2937;
+    color: #fff;
+    font-size: 0.55rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+/* Route signage drawn along the stored paths (public/js/map.js). */
+.route-signage-icon {
+    background: none;
+    border: none;
+}
+
+.route-signage {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    box-sizing: border-box;
+    width: 138px;
+    height: 34px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    border-left: 4px solid var(--sunset-amber);
+    background: #1f2937;
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+    font-family: inherit;
+    line-height: 1.15;
+    text-align: left;
+    transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.route-signage--multicab {
+    border-left-color: #2f7fbb;
+}
+
+.route-signage--rerouted {
+    outline: 1px dashed var(--sunset-amber);
+    outline-offset: 2px;
+}
+
+.route-signage__code {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.route-signage__meta {
+    font-size: 0.6rem;
+    font-weight: 600;
+    opacity: 0.82;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.route-signage.is-active {
+    background: var(--brand-navy, #243b8b);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.5);
+    transform: scale(1.06);
+}
+
+.route-signage.is-muted {
+    opacity: 0.45;
 }
 
 .legend-toggles {
@@ -635,8 +718,8 @@
     border-radius: 8px;
 }
 
-.map-marker--origin { background: var(--deep-harbor); }
-.map-marker--destination { background: var(--coral-strong); }
+.map-marker--origin { background: #15803d; }
+.map-marker--destination { background: #dc2626; }
 .map-marker--current { background: #4A90D9; }
 
 .stop-marker {
@@ -789,9 +872,16 @@
     }
 
     .planner-sheet-handle__chevron {
-        font-size: 1rem;
-        line-height: 1;
+        display: grid;
+        place-items: center;
         color: var(--slate);
+        transition: transform 0.2s ease;
+    }
+
+    .planner-sheet-handle__chevron svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 2;
     }
 
     .planner-panel.is-collapsed .planner-sheet-handle__chevron {
@@ -806,7 +896,11 @@
     .map-button {
         width: 2.6rem;
         height: 2.6rem;
-        font-size: 1.1rem;
+    }
+
+    .map-button svg {
+        width: 19px;
+        height: 19px;
     }
 
     /* The map is already behind the sheet; keep the legend out of the way. */
@@ -961,23 +1055,24 @@
     border: 1px solid var(--line);
     border-radius: 999px;
     background: var(--surface);
-    color: var(--heading);
+    color: var(--ink);
     font: inherit;
     font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.32rem 0.65rem;
+    padding: 0.34rem 0.7rem;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .results-toolbar__chips button:hover {
-    border-color: var(--electric);
-    color: var(--teal-text);
+    border-color: var(--line-strong);
+    background: var(--surface-sunken);
 }
 
 .results-toolbar__chips button.is-active {
-    border-color: var(--electric);
-    background: var(--green-100);
-    color: var(--teal-text);
+    border-color: var(--brand-navy);
+    background: var(--brand-navy);
+    color: var(--white);
 }
 
 @media (max-width: 899px) {
@@ -1033,7 +1128,6 @@
     font-weight: 700;
     font-size: 0.85rem;
     border: 3px solid var(--white);
-    box-shadow: 0 2px 8px rgba(36, 59, 139, 0.25);
     z-index: 2;
 }
 
@@ -1049,7 +1143,7 @@
     top: 2.7rem;
     bottom: 2.7rem;
     width: 2px;
-    background: linear-gradient(180deg, var(--deep-harbor), var(--electric-teal));
+    background: var(--electric-teal);
     border-radius: 2px;
     opacity: 0.55;
 }
@@ -1067,19 +1161,18 @@
 .skeleton-line {
     height: 0.85rem;
     border-radius: 6px;
-    background: linear-gradient(90deg, var(--sea-mist) 0%, var(--cloud) 50%, var(--sea-mist) 100%);
-    background-size: 200% 100%;
-    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+    background: var(--sea-mist);
     margin: 0.45rem 0;
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
 .skeleton-line--short { width: 42%; }
 .skeleton-line--medium { width: 68%; }
 .skeleton-line--long { width: 92%; }
 
-@keyframes skeleton-shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+@keyframes skeleton-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
 }
 
 /* Empty state ------------------------------------------------------------- */
@@ -1109,7 +1202,12 @@
 }
 
 .journey-empty__icon::before {
-    content: "∅";
+    content: "";
+    width: 1.15rem;
+    height: 1.15rem;
+    background-color: var(--brand-blue-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16.5 16.5 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16.5 16.5 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .journey-empty__title {
@@ -1148,7 +1246,6 @@
     font-weight: 700;
     font-size: 0.72rem;
     border: 2px solid var(--white);
-    box-shadow: 0 1px 4px rgba(36, 59, 139, 0.25);
     flex: none;
 }
 
@@ -1186,56 +1283,16 @@
 }
 
 /* Microinteractions -------------------------------------------------------- */
-.journey-card {
-    transform-origin: center;
-}
-
-.journey-card:active {
-    transform: translateY(0) scale(0.992);
-}
-
-.journey-card.is-selected {
-    animation: card-select 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes card-select {
-    0% { box-shadow: 0 0 0 0 rgba(38, 157, 214, 0.35); }
-    100% { box-shadow: 0 0 0 3px rgba(38, 157, 214, 0.16), var(--shadow-sm); }
-}
-
-.journey-card__node {
-    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease;
-}
-
-.journey-card:hover .journey-card__node--dest {
-    transform: scale(1.08);
-}
-
+/* Selection is communicated by the inset accent bar and tinted surface; the
+   location marker keeps its pulse because it signals a live GPS position. */
 .map-marker--current {
-    animation: marker-pulse 1.6s ease-out infinite;
+    animation: marker-pulse 1.8s ease-out infinite;
 }
 
 @keyframes marker-pulse {
-    0% { box-shadow: 0 0 0 0 rgba(74, 144, 217, 0.55); }
-    70% { box-shadow: 0 0 0 10px rgba(74, 144, 217, 0); }
+    0% { box-shadow: 0 0 0 0 rgba(74, 144, 217, 0.5); }
+    70% { box-shadow: 0 0 0 9px rgba(74, 144, 217, 0); }
     100% { box-shadow: 0 0 0 0 rgba(74, 144, 217, 0); }
-}
-
-.journey-empty__icon {
-    animation: empty-float 2.4s ease-in-out infinite;
-}
-
-@keyframes empty-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-}
-
-.swap-endpoints:active {
-    transform: scale(0.96);
-}
-
-.map-button:active {
-    transform: scale(0.94);
 }
 
 /* Expandable details ------------------------------------------------------- */
@@ -1261,10 +1318,14 @@ details.disclosure > summary {
 details.disclosure > summary::-webkit-details-marker { display: none; }
 
 details.disclosure > summary::before {
-    content: "▸";
-    color: var(--teal-text);
+    content: "";
+    width: 0.8rem;
+    height: 0.8rem;
+    flex: none;
+    background-color: var(--brand-blue-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     transition: transform 0.18s ease;
-    display: inline-block;
 }
 
 details.disclosure[open] > summary::before {
@@ -1278,24 +1339,20 @@ details.disclosure[open] > summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .journey-empty__icon,
     .map-marker--current { animation: none; }
 }
 
 /* Journey card polish */
 .journey-card {
-    background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+    background: var(--surface);
     border-color: var(--line);
 }
 .journey-card.is-selected {
-    background: linear-gradient(180deg, var(--selected-bg) 0%, var(--surface) 70%);
+    background: var(--selected-bg);
     border-color: var(--electric-teal);
 }
-.journey-card__fare--primary {
-    text-shadow: 0 1px 0 var(--text-shadow-soft);
-}
 .journey-card__node {
-    box-shadow: 0 2px 6px rgba(36, 59, 139, 0.28);
+    box-shadow: none;
 }
 .journey-card__path { padding: 0.15rem 0; }
 .journey-card__arrow { color: var(--electric-teal); }
@@ -1338,4 +1395,244 @@ html[data-theme="dark"] .leaflet-container .leaflet-control-attribution a {
 
 html[data-theme="dark"] .map-marker {
     border-color: rgba(255, 255, 255, 0.85);
+}
+
+/* Draggable commuter pin ---------------------------------------------------
+ * A/B lettered disc the commuter can drag to fine-tune the chosen spot before
+ * searching. It reuses the origin/destination colours from the legend so the
+ * map and the itinerary agree.
+ */
+.map-pin {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.82rem;
+    line-height: 1;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    cursor: grab;
+}
+
+.map-pin:active {
+    cursor: grabbing;
+}
+
+.map-pin--origin { background: #15803d; }
+.map-pin--destination { background: #dc2626; }
+
+html[data-theme="dark"] .map-pin {
+    border-color: rgba(255, 255, 255, 0.85);
+}
+
+/* Map instruction chip -----------------------------------------------------
+ * On desktop the map has room for a standing instruction; the mobile bottom
+ * sheet already explains the same thing in the form, so it is hidden there.
+ */
+.map-overlay--hint {
+    top: 0.8rem;
+    left: 0.8rem;
+    max-width: 260px;
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+@media (max-width: 899px) {
+    .map-overlay--hint {
+        display: none;
+    }
+}
+
+/* Selected-route map labels and trip summary -------------------------------
+ * The A/B marker names stay visible like a navigation app, and the other
+ * journey options are drawn as pale paths beneath the chosen route.
+ */
+.leaflet-tooltip.journey-marker-label {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.leaflet-tooltip.journey-marker-label::before {
+    display: none;
+}
+
+.swatch--alt {
+    background: #94a3b8;
+    opacity: 0.6;
+}
+
+.trip-summary {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.3rem 0.9rem;
+    margin: 0 0 0.9rem;
+    padding: 0.7rem 0.85rem;
+    background: var(--surface-soft, var(--surface));
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+}
+
+.trip-summary dt {
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    align-self: center;
+}
+
+.trip-summary dd {
+    margin: 0;
+    font-weight: 650;
+    color: var(--ink);
+}
+
+@media (max-width: 720px) {
+    .leaflet-tooltip.journey-marker-label {
+        font-size: 0.7rem;
+        padding: 0.15rem 0.45rem;
+    }
+}
+
+/* Map-first endpoint cards ------------------------------------------------
+ * The two cards replace the landmark search fields: tapping a card arms that
+ * end, and the next map tap sets it. Green is the start, red the destination,
+ * matching the pins and the legend.
+ */
+.journey-lead {
+    margin: 0 0 0.7rem;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.journey-ends {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.end-card {
+    font: inherit;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md, 12px);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.end-card:hover {
+    border-color: var(--electric-teal);
+}
+
+.end-card:focus-visible {
+    outline: 2px solid var(--electric-teal);
+    outline-offset: 2px;
+}
+
+.end-card.is-armed {
+    border-color: var(--electric-teal);
+    box-shadow: 0 0 0 3px rgba(38, 157, 214, 0.18);
+}
+
+.end-card__dot {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+
+.end-card--origin .end-card__dot { background: #15803d; }
+.end-card--destination .end-card__dot { background: #dc2626; }
+
+.end-card__body {
+    flex: 1 1 auto;
+    display: grid;
+    gap: 0.08rem;
+    min-width: 0;
+}
+
+.end-card__label {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.end-card__value {
+    font-size: 0.9rem;
+    font-weight: 650;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.end-card__detail {
+    font-size: 0.72rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.end-card__detail:empty {
+    display: none;
+}
+
+.end-card__hint {
+    flex: 0 0 auto;
+    font-size: 0.64rem;
+    color: var(--muted);
+    opacity: 0.75;
+}
+
+.end-card.is-armed .end-card__hint {
+    color: var(--electric-teal);
+    opacity: 1;
+    font-weight: 700;
+}
+
+.journey-ends__tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.55rem 0 0.5rem;
+}
+
+@media (max-width: 420px) {
+    .end-card__hint {
+        display: none;
+    }
 }

@@ -16,12 +16,9 @@
 .route-hero {
     position: relative;
     overflow: hidden;
-    background:
-        radial-gradient(60rem 26rem at 88% -8%, rgba(38, 157, 214, 0.22), transparent 62%),
-        radial-gradient(48rem 22rem at 8% 118%, rgba(38, 157, 214, 0.32), transparent 60%),
-        var(--midnight);
+    background: var(--harbor-950);
     color: var(--white);
-    padding: clamp(2.4rem, 5vw, 4rem) 0 clamp(2.2rem, 4.5vw, 3.4rem);
+    padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(2.4rem, 4.5vw, 3.6rem);
 }
 
 .route-hero .eyebrow {
@@ -54,14 +51,25 @@
     margin-top: 1.4rem;
 }
 
+.route-hero__actions .btn-accent {
+    background: var(--white);
+    color: var(--brand-navy);
+}
+
+.route-hero__actions .btn-accent:hover:not(:disabled) {
+    background: #EAF3FB;
+    color: var(--brand-navy);
+}
+
 .route-hero__actions .btn-outline {
-    border-color: rgba(255, 255, 255, 0.55);
+    border-color: rgba(255, 255, 255, 0.4);
     color: var(--white);
     background: transparent;
 }
 
 .route-hero__actions .btn-outline:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.65);
 }
 
 .route-breadcrumb {
@@ -106,22 +114,27 @@
     place-items: center;
     min-width: 3.2rem;
     padding: 0.35rem 0.7rem;
-    border-radius: 10px;
-    background: var(--electric);
+    border-radius: 8px;
+    background: var(--brand-navy);
     color: var(--white);
     font-family: var(--font-numeric);
     font-variant-numeric: tabular-nums;
     font-weight: 700;
     letter-spacing: 0.02em;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
     flex: none;
 }
 
 .route-code--large {
     min-width: 4.4rem;
     padding: 0.5rem 0.9rem;
-    font-size: 1.35rem;
-    border-radius: 14px;
+    font-size: 1.3rem;
+    border-radius: 10px;
+}
+
+.route-hero .route-code {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .route-badge {
@@ -171,14 +184,13 @@
 
 .route-filters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(180px, 240px) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 230px) auto;
     gap: 1rem;
     align-items: end;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 1.1rem 1.2rem;
-    box-shadow: var(--shadow-sm);
+    padding: 1.2rem;
 }
 
 .route-filters .field {
@@ -211,15 +223,12 @@
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 1.3rem;
-    box-shadow: var(--shadow-sm);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    padding: 1.35rem;
+    transition: border-color 0.18s ease;
 }
 
 .route-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow);
-    border-color: rgba(38, 157, 214, 0.45);
+    border-color: var(--line-strong);
 }
 
 .route-card__head {
@@ -236,20 +245,19 @@
 }
 
 .route-card__title a {
-    color: var(--ink);
+    color: var(--heading);
     text-decoration: none;
 }
 
 .route-card__title a:hover {
-    color: var(--green-700);
-    text-decoration: underline;
+    color: var(--brand-blue-strong);
 }
 
 .route-card__ends {
-    margin: 0 0 0.8rem;
-    font-size: 0.88rem;
-    color: var(--green-700);
-    font-weight: 600;
+    margin: 0 0 0.9rem;
+    font-size: 0.86rem;
+    color: var(--muted);
+    font-weight: 500;
 }
 
 .route-windows {
@@ -264,10 +272,10 @@
     display: flex;
     justify-content: space-between;
     gap: 0.8rem;
-    font-size: 0.82rem;
-    padding: 0.35rem 0.55rem;
+    font-size: 0.81rem;
+    padding: 0.4rem 0.6rem;
     background: var(--surface-sunken);
-    border-radius: 7px;
+    border-radius: 6px;
 }
 
 .route-windows strong {
@@ -292,7 +300,7 @@
     letter-spacing: 0.08em;
     font-size: 0.66rem;
     font-weight: 700;
-    color: var(--green-500);
+    color: var(--muted);
     margin-bottom: 0.15rem;
 }
 
@@ -302,16 +310,29 @@
 }
 
 .route-card__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     margin-top: auto;
-    padding-top: 0.6rem;
+    padding-top: 0.75rem;
     font-weight: 600;
-    font-size: 0.88rem;
+    font-size: 0.87rem;
     text-decoration: none;
-    color: var(--green-700);
+    color: var(--brand-blue-strong);
+}
+
+.route-card__link svg {
+    width: 15px;
+    height: 15px;
+    transition: transform 0.15s ease;
+}
+
+.route-card__link:hover svg {
+    transform: translateX(2px);
 }
 
 .route-card__link:hover {
-    text-decoration: underline;
+    color: var(--brand-navy);
 }
 
 .route-empty {
@@ -350,7 +371,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 1.4rem;
-    box-shadow: var(--shadow-sm);
 }
 
 .route-block h2 {
@@ -374,23 +394,25 @@
 
 .route-map-toggle {
     border: 1px solid var(--line);
-    background: var(--surface-sunken);
+    background: var(--surface);
     color: var(--ink);
-    border-radius: 999px;
+    border-radius: 8px;
     padding: 0.45rem 0.85rem;
     font: inherit;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .route-map-toggle:hover {
-    background: var(--green-100);
+    border-color: var(--brand-blue);
+    color: var(--teal-text);
 }
 
 .route-map-toggle[aria-pressed="true"] {
-    background: var(--green-800);
-    border-color: var(--teal-text);
+    background: var(--brand-navy);
+    border-color: var(--brand-navy);
     color: var(--white);
 }
 
@@ -449,10 +471,15 @@
     display: none;
 }
 
+/* Disclosure chevron drawn as a mask so it stays crisp at any zoom. */
 .service-card summary::before {
-    content: "▸";
-    color: var(--green-500);
-    font-size: 0.85rem;
+    content: "";
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: none;
+    background-color: var(--brand-blue-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     transition: transform 0.15s ease;
 }
 
@@ -501,9 +528,9 @@
 .stop-order li {
     counter-increment: stop;
     position: relative;
-    padding: 0.4rem 0 0.4rem 2.3rem;
+    padding: 0.45rem 0 0.45rem 2.4rem;
     font-size: 0.9rem;
-    border-bottom: 1px dashed rgba(216, 222, 217, 0.85);
+    border-bottom: 1px solid var(--line);
 }
 
 .stop-order li:last-child {
@@ -515,14 +542,17 @@
     position: absolute;
     left: 0;
     top: 0.42rem;
-    width: 1.55rem;
-    height: 1.55rem;
+    width: 1.6rem;
+    height: 1.6rem;
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: var(--green-100);
-    color: var(--teal-text);
-    font-size: 0.72rem;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    color: var(--brand-navy);
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.7rem;
     font-weight: 700;
 }
 
@@ -647,31 +677,26 @@
 /* Empty state icon -------------------------------------------------------- */
 .route-empty {
     position: relative;
-    padding-left: 4.5rem;
+    padding-left: 4.6rem;
 }
 
 .route-empty::before {
-    content: "∅";
+    content: "";
     position: absolute;
     left: 1.6rem;
-    top: 1.9rem;
-    width: 2.4rem;
-    height: 2.4rem;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--sea-mist);
-    color: var(--teal-text);
-    font-family: var(--font-numeric);
-    font-variant-numeric: tabular-nums;
-    font-size: 1.2rem;
-    font-weight: 700;
+    top: 2rem;
+    width: 2.3rem;
+    height: 2.3rem;
+    background-color: var(--brand-blue-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16.5 16.5 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16.5 16.5 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* Dark theme --------------------------------------------------------------- */
 html[data-theme="dark"] .route-map-toggle[aria-pressed="true"] {
-    background: var(--electric);
-    border-color: var(--electric);
+    background: var(--brand-blue);
+    border-color: var(--brand-blue);
+    color: var(--white);
 }
 
 html[data-theme="dark"] .route-stop-marker {

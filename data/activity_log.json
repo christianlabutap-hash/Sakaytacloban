@@ -2,9 +2,613 @@
     "_meta": {
         "label": "Administrative change history",
         "note": "Append-only record of route, schedule, restriction and reroute changes.",
-        "updated": "2026-12-07"
+        "updated": "2026-12-12"
     },
     "entries": [
+        {
+            "id": "log-20261212193033-025cba",
+            "at": "2026-12-12 19:30:33",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route MULTI-002.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212193031-f08dc3",
+            "at": "2026-12-12 19:30:31",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route MULTI-002 moved to verified. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212193026-90d3a2",
+            "at": "2026-12-12 19:30:26",
+            "actor": "admin@tomeco.local",
+            "action": "variant.created",
+            "summary": "Created the loop variant for route MULTI-002.",
+            "details": {
+                "collection": "route_variants"
+            }
+        },
+        {
+            "id": "log-20261212193026-936aa6",
+            "at": "2026-12-12 19:30:26",
+            "actor": "admin@tomeco.local",
+            "action": "schedule.created",
+            "summary": "Created the all-day service window for route MULTI-002.",
+            "details": {
+                "collection": "route_schedules"
+            }
+        },
+        {
+            "id": "log-20261212193025-ca2ebc",
+            "at": "2026-12-12 19:30:25",
+            "actor": "admin@tomeco.local",
+            "action": "geometry.created",
+            "summary": "Stored the drawn loop geom-multi002-loop-5f2a for route MULTI-002.",
+            "details": {
+                "collection": "route_geometries"
+            }
+        },
+        {
+            "id": "log-20261212193025-9786e3",
+            "at": "2026-12-12 19:30:25",
+            "actor": "admin@tomeco.local",
+            "action": "route.created",
+            "summary": "Created loop route MARASBARAS - TACLOBAN.",
+            "details": {
+                "route_id": "route-ed8f7a73",
+                "code": "MULTI-002"
+            }
+        },
+        {
+            "id": "log-20261212192516-1dcfc8",
+            "at": "2026-12-12 19:25:16",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-002.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212192514-713a11",
+            "at": "2026-12-12 19:25:14",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route JEEP-002 moved to verified. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212192508-e53d09",
+            "at": "2026-12-12 19:25:08",
+            "actor": "admin@tomeco.local",
+            "action": "variant.created",
+            "summary": "Created the loop variant for route JEEP-002.",
+            "details": {
+                "collection": "route_variants"
+            }
+        },
+        {
+            "id": "log-20261212192507-73d418",
+            "at": "2026-12-12 19:25:07",
+            "actor": "admin@tomeco.local",
+            "action": "schedule.created",
+            "summary": "Created the all-day service window for route JEEP-002.",
+            "details": {
+                "collection": "route_schedules"
+            }
+        },
+        {
+            "id": "log-20261212192507-b05c65",
+            "at": "2026-12-12 19:25:07",
+            "actor": "admin@tomeco.local",
+            "action": "geometry.created",
+            "summary": "Stored the drawn loop geom-jeep002-loop-8502 for route JEEP-002.",
+            "details": {
+                "collection": "route_geometries"
+            }
+        },
+        {
+            "id": "log-20261212192507-269938",
+            "at": "2026-12-12 19:25:07",
+            "actor": "admin@tomeco.local",
+            "action": "route.created",
+            "summary": "Created loop route SAN JOSE - TACLOBAN.",
+            "details": {
+                "route_id": "route-08b32f6f",
+                "code": "JEEP-002"
+            }
+        },
+        {
+            "id": "log-20261212191306-f5dbd1",
+            "at": "2026-12-12 19:13:06",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route JEEP-001 moved to verified. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191217-59a6ac",
+            "at": "2026-12-12 19:12:17",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-001.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191208-f59031",
+            "at": "2026-12-12 19:12:08",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-001.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191202-cb939c",
+            "at": "2026-12-12 19:12:02",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-001.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191155-7ac139",
+            "at": "2026-12-12 19:11:55",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-001.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191115-b709dd",
+            "at": "2026-12-12 19:11:15",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route JEEP-001.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212191105-42c5c9",
+            "at": "2026-12-12 19:11:05",
+            "actor": "admin@tomeco.local",
+            "action": "variant.created",
+            "summary": "Created the loop variant for route JEEP-001.",
+            "details": {
+                "collection": "route_variants"
+            }
+        },
+        {
+            "id": "log-20261212191105-7de68c",
+            "at": "2026-12-12 19:11:05",
+            "actor": "admin@tomeco.local",
+            "action": "schedule.created",
+            "summary": "Created the all-day service window for route JEEP-001.",
+            "details": {
+                "collection": "route_schedules"
+            }
+        },
+        {
+            "id": "log-20261212191105-2ce79b",
+            "at": "2026-12-12 19:11:05",
+            "actor": "admin@tomeco.local",
+            "action": "geometry.created",
+            "summary": "Stored the drawn loop geom-jeep001-loop-1c54 for route JEEP-001.",
+            "details": {
+                "collection": "route_geometries"
+            }
+        },
+        {
+            "id": "log-20261212191105-dce487",
+            "at": "2026-12-12 19:11:05",
+            "actor": "admin@tomeco.local",
+            "action": "route.created",
+            "summary": "Created loop route ROBINSON  PLACE - TACLOBAN.",
+            "details": {
+                "route_id": "route-c193b4a1",
+                "code": "JEEP-001"
+            }
+        },
+        {
+            "id": "log-20261212190753-362089",
+            "at": "2026-12-12 19:07:53",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route M02.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190748-bbbeb3",
+            "at": "2026-12-12 19:07:48",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route M02 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190741-c8d1f6",
+            "at": "2026-12-12 19:07:41",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route M01.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190732-b1dd0f",
+            "at": "2026-12-12 19:07:32",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route M01 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190727-78bba5",
+            "at": "2026-12-12 19:07:27",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J03.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190724-aa91ac",
+            "at": "2026-12-12 19:07:24",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route J03 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190719-e2cb51",
+            "at": "2026-12-12 19:07:19",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J03.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190710-365f15",
+            "at": "2026-12-12 19:07:10",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J03.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190700-b89142",
+            "at": "2026-12-12 19:07:00",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J02.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190656-a2b64b",
+            "at": "2026-12-12 19:06:56",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route J02 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190647-9325ab",
+            "at": "2026-12-12 19:06:47",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J01.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212190640-4cd68e",
+            "at": "2026-12-12 19:06:40",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route J01 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212183849-3859f1",
+            "at": "2026-12-12 18:38:49",
+            "actor": "admin@tomeco.local",
+            "action": "variant.updated",
+            "summary": "Linked geometry geom-multi001-loop-a060 to variant var-multi001-loop-22bf.",
+            "details": {
+                "collection": "route_variants"
+            }
+        },
+        {
+            "id": "log-20261212183849-76cd7d",
+            "at": "2026-12-12 18:38:49",
+            "actor": "admin@tomeco.local",
+            "action": "geometry.saved",
+            "summary": "Saved geometry geom-multi001-loop-a060 for route MULTI-001.",
+            "details": {
+                "collection": "route_geometries"
+            }
+        },
+        {
+            "id": "log-20261212180654-0ff61e",
+            "at": "2026-12-12 18:06:54",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Boarding point removed (bp-j01-sagkahan).",
+            "details": {
+                "collection": "boarding_points"
+            }
+        },
+        {
+            "id": "log-20261212180651-7f9c50",
+            "at": "2026-12-12 18:06:51",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Boarding point removed (bp-j01-justice).",
+            "details": {
+                "collection": "boarding_points"
+            }
+        },
+        {
+            "id": "log-20261212180648-b8e14c",
+            "at": "2026-12-12 18:06:48",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Transfer point removed (tp-nula-nula).",
+            "details": {
+                "collection": "transfer_points"
+            }
+        },
+        {
+            "id": "log-20261212180643-29606a",
+            "at": "2026-12-12 18:06:43",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Transfer point removed (tp-robinsons-marasbaras).",
+            "details": {
+                "collection": "transfer_points"
+            }
+        },
+        {
+            "id": "log-20261212180634-4c9615",
+            "at": "2026-12-12 18:06:34",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Boarding point removed (bp-j01-city-hall).",
+            "details": {
+                "collection": "boarding_points"
+            }
+        },
+        {
+            "id": "log-20261212180629-6a3ccf",
+            "at": "2026-12-12 18:06:29",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Transfer point removed (tp-sagkahan).",
+            "details": {
+                "collection": "transfer_points"
+            }
+        },
+        {
+            "id": "log-20261212180626-399d04",
+            "at": "2026-12-12 18:06:26",
+            "actor": "admin@tomeco.local",
+            "action": "stop.deleted",
+            "summary": "Transfer point removed (tp-justice-romualdez).",
+            "details": {
+                "collection": "transfer_points"
+            }
+        },
+        {
+            "id": "log-20261212155626-d74913",
+            "at": "2026-12-12 15:56:26",
+            "actor": "admin@tomeco.local",
+            "action": "stop.created",
+            "summary": "Drop-off point created: RTR",
+            "details": {
+                "collection": "dropoff_points"
+            }
+        },
+        {
+            "id": "log-20261212155517-ecc163",
+            "at": "2026-12-12 15:55:17",
+            "actor": "admin@tomeco.local",
+            "action": "stop.created",
+            "summary": "Boarding point created: NEW BUS TERMINAL",
+            "details": {
+                "collection": "boarding_points"
+            }
+        },
+        {
+            "id": "log-20261212155312-5f98f8",
+            "at": "2026-12-12 15:53:12",
+            "actor": "admin@tomeco.local",
+            "action": "loading_point.created",
+            "summary": "Pinned Unloading point (drop off) at TERMINAL (lp-24ca1d5d).",
+            "details": {
+                "collection": "loading_points"
+            }
+        },
+        {
+            "id": "log-20261212155035-4b1d64",
+            "at": "2026-12-12 15:50:35",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route MULTI-001 moved to verified. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212155010-951107",
+            "at": "2026-12-12 15:50:10",
+            "actor": "admin@tomeco.local",
+            "action": "variant.created",
+            "summary": "Created the loop variant for route MULTI-001.",
+            "details": {
+                "collection": "route_variants"
+            }
+        },
+        {
+            "id": "log-20261212155010-0fa383",
+            "at": "2026-12-12 15:50:10",
+            "actor": "admin@tomeco.local",
+            "action": "schedule.created",
+            "summary": "Created the all-day service window for route MULTI-001.",
+            "details": {
+                "collection": "route_schedules"
+            }
+        },
+        {
+            "id": "log-20261212155010-267fcd",
+            "at": "2026-12-12 15:50:10",
+            "actor": "admin@tomeco.local",
+            "action": "geometry.created",
+            "summary": "Stored the drawn loop geom-multi001-loop-a060 for route MULTI-001.",
+            "details": {
+                "collection": "route_geometries"
+            }
+        },
+        {
+            "id": "log-20261212155010-065aa0",
+            "at": "2026-12-12 15:50:10",
+            "actor": "admin@tomeco.local",
+            "action": "route.created",
+            "summary": "Created loop route NEW BUS TERMINAL.",
+            "details": {
+                "route_id": "route-19007fe5",
+                "code": "MULTI-001"
+            }
+        },
+        {
+            "id": "log-20261212143356-b00289",
+            "at": "2026-12-12 14:33:56",
+            "actor": "admin@tomeco.local",
+            "action": "landmark.created",
+            "summary": "Created landmark RTR Plaza (rtr-plaza).",
+            "details": {
+                "collection": "landmarks"
+            }
+        },
+        {
+            "id": "log-20261212143341-af5700",
+            "at": "2026-12-12 14:33:41",
+            "actor": "admin@tomeco.local",
+            "action": "landmark.created",
+            "summary": "Created landmark Robinson North (robinson-north).",
+            "details": {
+                "collection": "landmarks"
+            }
+        },
+        {
+            "id": "log-20261212131210-3b187d",
+            "at": "2026-12-12 13:12:10",
+            "actor": "admin@tomeco.local",
+            "action": "route.updated",
+            "summary": "Updated route J01.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212131203-5bffc5",
+            "at": "2026-12-12 13:12:03",
+            "actor": "admin@tomeco.local",
+            "action": "route.status_changed",
+            "summary": "Route J01 moved to archived. Recorded as a local traffic-management change.",
+            "details": {
+                "collection": "routes"
+            }
+        },
+        {
+            "id": "log-20261212125158-ea0d1e",
+            "at": "2026-12-12 12:51:58",
+            "actor": "admin@tomeco.local",
+            "action": "reroute.deleted",
+            "summary": "Deleted temporary reroute reroute-sample-expired.",
+            "details": {
+                "collection": "temporary_reroutes"
+            }
+        },
+        {
+            "id": "log-20261212125153-f43ee7",
+            "at": "2026-12-12 12:51:53",
+            "actor": "admin@tomeco.local",
+            "action": "reroute.deleted",
+            "summary": "Deleted temporary reroute reroute-sample-j01-2026-12.",
+            "details": {
+                "collection": "temporary_reroutes"
+            }
+        },
+        {
+            "id": "log-20261212123703-b371da",
+            "at": "2026-12-12 12:37:03",
+            "actor": "admin@tomeco.local",
+            "action": "fare.created",
+            "summary": "Created fare reference LTFRB (fare-multicab-143705).",
+            "details": {
+                "collection": "fares"
+            }
+        },
+        {
+            "id": "log-20261212123646-d9b598",
+            "at": "2026-12-12 12:36:46",
+            "actor": "admin@tomeco.local",
+            "action": "fare.created",
+            "summary": "Created fare reference LTFRB (fare-jeepney-c62da7).",
+            "details": {
+                "collection": "fares"
+            }
+        },
+        {
+            "id": "log-20261212123042-417ef1",
+            "at": "2026-12-12 12:30:42",
+            "actor": "admin@tomeco.local",
+            "action": "admin.login",
+            "summary": "System Administrator signed in.",
+            "details": {
+                "role": "administrator"
+            }
+        },
         {
             "id": "log-20261207131813-b978cd",
             "at": "2026-12-07 13:18:13",

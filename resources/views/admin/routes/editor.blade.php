@@ -2,11 +2,10 @@
     Route map editor (GET /admin/routes/{route}/editor).
 
     Receives $route, $variants, $selected, $geometry, $coordinates,
-    $geometries, $landmarks, $stopLandmarks, $boardingPoints,
-    $dropoffPoints, $duplicateSource, $routeSchedules, $variantStatuses,
+    $geometries, $landmarks, $duplicateSource, $routeSchedules, $variantStatuses,
     $canPublish, $snapping and $timezone. Personnel pick a direction, draw or
-    snap its path, order its stops and place points; public/js/admin-route-editor.js
-    drives the Leaflet canvas and submits hidden fields to the controller.
+    snap its path and order its stops; public/js/admin-route-editor.js drives the
+    Leaflet canvas and submits hidden fields to the controller.
 --}}
 @extends('layouts.admin')
 
@@ -14,10 +13,6 @@
     $selectedStops = $selected['stops'] ?? [];
     $selectedSchedule = $selected ? collect($routeSchedules)->firstWhere('id', $selected['schedule_id']) : null;
     $directionLabels = ['outbound' => 'Outbound', 'return' => 'Return'];
-    $landmarkNames = [];
-    foreach ($landmarks as $landmark) {
-        $landmarkNames[$landmark['id']] = $landmark['name'];
-    }
 @endphp
 
 @section('title', 'Map editor · '.$route['code'])
@@ -25,7 +20,7 @@
 @section('subheading', 'Draw the roads this '.$route['vehicle_type'].' service actually uses, direction by direction.')
 
 @section('actions')
-    <a class="btn btn-ghost btn-small" href="{{ route('admin.map.index', ['vehicle' => $route['vehicle_type'] ?? 'all']) }}">All mapped routes</a>
+    <a class="btn btn-ghost btn-small" href="{{ route('admin.routes.index', ['vehicle' => $route['vehicle_type'] ?? 'all']) }}">Back to route management</a>
     <a class="btn btn-ghost btn-small" href="{{ route('admin.routes.edit', $route['id']) }}">Route details</a>
     <a class="btn btn-ghost btn-small" href="{{ route('admin.routes.export', $route['id']) }}">Export GeoJSON</a>
 @endsection
@@ -250,6 +245,7 @@
                     <button type="button" class="btn btn-ghost btn-small" id="finish-drawing" disabled>Finish drawing</button>
                     <button type="button" class="btn btn-ghost btn-small" id="edit-path">Drag points to adjust</button>
                     <button type="button" class="btn btn-ghost btn-small" id="undo-point">Undo last point</button>
+                    <button type="button" class="btn btn-ghost btn-small" id="close-loop">Close loop</button>
                     <button type="button" class="btn btn-ghost btn-small" id="reset-path">Clear path</button>
                     <button type="button" class="btn btn-ghost btn-small" id="fit-path">Zoom to path</button>
                 </div>
@@ -308,88 +304,6 @@
                     The order is saved with the direction and drives boarding and drop-off instructions.
                 </p>
 
-                <h2 style="font-size: 1rem; margin-top: 1.1rem;">Boarding and drop-off points</h2>
-                <p class="record-meta" style="margin-top: 0;">
-                    Place a point by clicking the map at the exact waiting or unloading spot.
-                    Points attach to a landmark this direction already serves.
-                </p>
-
-                @if ($stopLandmarks === [])
-                    <p class="record-meta">
-                        Check the stops above and save the path first. A point must belong to a stop of this direction.
-                    </p>
-                @else
-                    <div style="display: flex; gap: .4rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-ghost btn-small" id="place-boarding">Place boarding point</button>
-                        <button type="button" class="btn btn-ghost btn-small" id="place-dropoff">Place drop-off point</button>
-                    </div>
-
-                    <form method="POST" action="{{ route('admin.routes.points.store', $route['id']) }}" id="point-form"
-                          style="display: none; margin-top: .7rem; border: 1px dashed var(--line); border-radius: 9px; padding: .7rem;">
-                        @csrf
-                        <input type="hidden" name="point_type" id="point-type">
-                        <input type="hidden" name="direction" value="{{ $selected['direction'] }}">
-                        <input type="hidden" name="lat" id="point-lat">
-                        <input type="hidden" name="lng" id="point-lng">
-
-                        <p class="record-meta" id="point-coordinates" style="margin-top: 0;"></p>
-
-                        <div class="field">
-                            <label for="point-landmark">Served landmark</label>
-                            <select id="point-landmark" name="landmark_id" required>
-                                @foreach ($stopLandmarks as $stopLandmark)
-                                    <option value="{{ $stopLandmark['id'] }}">{{ $stopLandmark['name'] }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="field">
-                            <label for="point-name">Point name</label>
-                            <input type="text" id="point-name" name="name" maxlength="150" required
-                                   placeholder="e.g. Curbside waiting shed">
-                        </div>
-
-                        <div class="field">
-                            <label for="point-description">Description</label>
-                            <textarea id="point-description" name="description" maxlength="500"
-                                      placeholder="Landmark clue, side of the road, nearby stall"></textarea>
-                        </div>
-
-                        <div style="display: flex; gap: .4rem;">
-                            <button type="submit" class="btn btn-primary btn-small">Save point</button>
-                            <button type="button" class="btn btn-ghost btn-small" id="point-cancel">Cancel</button>
-                        </div>
-                    </form>
-
-                    @if ($boardingPoints === [] && $dropoffPoints === [])
-                        <p class="record-meta" style="margin-top: .7rem;">No points recorded for this direction yet.</p>
-                    @else
-                        <ul class="record-list" style="margin-top: .7rem;">
-                            @foreach ([['items' => $boardingPoints, 'type' => 'boarding', 'label' => 'Boarding'], ['items' => $dropoffPoints, 'type' => 'dropoff', 'label' => 'Drop-off']] as $group)
-                                @foreach ($group['items'] as $point)
-                                    <li>
-                                        <span>
-                                            {{ $group['label'] }} · {{ $point['name'] }}
-                                            <span class="record-meta">
-                                                · {{ $landmarkNames[$point['landmark_id'] ?? ''] ?? ($point['landmark_id'] ?? '') }}
-                                                @if (! empty($point['lat']))
-                                                    · placed on map
-                                                @endif
-                                            </span>
-                                        </span>
-                                        <form method="POST"
-                                              action="{{ route('admin.routes.points.destroy', ['route' => $route['id'], 'type' => $group['type'], 'point' => $point['id']]) }}">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-ghost btn-small">Remove</button>
-                                        </form>
-                                    </li>
-                                @endforeach
-                            @endforeach
-                        </ul>
-                    @endif
-                @endif
-
                 <form method="POST" action="{{ route('admin.routes.geometry', $route['id']) }}" id="geometry-form" style="margin-top: 1rem;">
                     @csrf
                     <input type="hidden" name="variant_id" value="{{ $selected['id'] }}">
@@ -444,6 +358,11 @@
         @if ($selected !== null)
             <div class="editor-map-wrap">
                 <div id="editor-map"></div>
+                <div class="map-legend map-legend--floating" aria-label="Map legend">
+                    <span><i class="legend-line legend-line--new"></i> Stored path</span>
+                    <span><i class="legend-arrow"></i> Direction of travel</span>
+                    <span><i class="legend-dot"></i> Begin / end of loop</span>
+                </div>
             </div>
         @else
             <section class="panel" style="margin: 0;">
@@ -483,16 +402,6 @@
                     'lat' => (float) ($landmark['lat'] ?? 0),
                     'lng' => (float) ($landmark['lng'] ?? 0),
                 ], $landmarks)),
-                'stopLandmarks' => array_values(array_map(fn (array $landmark) => [
-                    'id' => $landmark['id'],
-                    'name' => $landmark['name'],
-                    'lat' => (float) $landmark['lat'],
-                    'lng' => (float) $landmark['lng'],
-                ], $stopLandmarks)),
-                'existingPoints' => array_values(array_merge(
-                    array_map(fn (array $point) => $point + ['point_type' => 'boarding'], $boardingPoints),
-                    array_map(fn (array $point) => $point + ['point_type' => 'dropoff'], $dropoffPoints)
-                )),
             ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
         </script>
     @endif
